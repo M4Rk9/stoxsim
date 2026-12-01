@@ -67,6 +67,37 @@ This checks the checked-out calendar, not what is deployed or whether an exchang
 has issued a new amendment. Review sources and deploy updates separately. The
 workflow never extends coverage, edits dates, or places orders.
 
+### India 2027 rollover review
+
+Reviewed on 1 December 2026. Verified India coverage runs through 31 December
+2026. The following dates are a review checklist for the 2027 exchange notices.
+The [NSE holiday page](https://www.nseindia.in/resources/exchange-communication-holidays),
+[BSE holiday page](https://www.bseindia.com/static/markets/marketinfo/listholi.aspx)
+and subsequent exchange circulars are the sources for the deployed calendar.
+
+| Date in 2027 | Occasion to check | Review detail |
+| --- | --- | --- |
+| 26 January | Republic Day | Listed in both references |
+| 10 March | Id-ul-Fitr | Confirm the exchange date after any lunar-sighting change |
+| 22 March | Holi | Listed in both references |
+| 26 March | Good Friday | Listed in both references |
+| 14 April | Ambedkar Jayanti | Listed by CalendarLabs and omitted by Choice |
+| 15 April | Ram Navami | Listed in both references |
+| 19 April | Mahavir Jayanti | Listed in both references |
+| 17 May | Bakri Id | Confirm the exchange date after any lunar-sighting change |
+| 15 or 16 June | Muharram | CalendarLabs lists 15 June and Choice lists 16 June |
+| 29 October | Diwali | CalendarLabs lists Laxmi Pujan and Balipratipada on one date. Verify each closure and any Muhurat session separately. |
+
+The supplied weekend candidates are 6 March, 1 May, 15 August, 4 September,
+2 October, 9 or 10 October, 14 November and 25 December. Choice lists Dussehra
+on 9 October and CalendarLabs lists it on 10 October.
+
+References for the candidate dates: [CalendarLabs](https://www.calendarlabs.com/nse-market-holidays-2027/)
+and [Choice's tentative list](https://choiceindia.com/news/stock-market-holidays-2027-tentative-holiday-list).
+Compare the complete exchange schedules to catch missing closures, changed dates
+and special weekend sessions. Record the circular IDs and confirmed local session
+hours when updating the bundled calendar.
+
 The expiry job runs every minute, including weekends. The exchange-local date and
 closing time are rechecked under the order lock. Matching requires the order's
 session date to equal today's session date, preventing old DAY orders from filling
