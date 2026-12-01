@@ -21,7 +21,75 @@ Native compilation and all 70 unit tests passed on the restored branch on 5 Nove
 
 Run the complete Android CI debug/lint/instrumentation and unsigned release/AAB checks. Signed Play internal-track tests must cover new purchase, interruption/restart, restore, pending→paid, cancellation, renewal, decline, refund/revocation, provider outage, wrong StoxSim account and account deletion. Validate backend reconciliation, acknowledgment and RTDN identity/replay handling. Unit tests do not establish Play transaction readiness.
 
-Owner inputs remain: approved catalog/prices, merchant/legal gates, least-privilege Android Publisher credentials, authenticated RTDN configuration, license testers, upload signing, actual Play signing certificate, internal-track installation and explicit activation/publication approval. Secrets do not belong in Android resources. Current official policy/integration pages at developer.android.com and support.google.com were blocked by environment networking when checked; recheck current submission requirements. No compliance, payment activation or publication is claimed.
+Owner inputs remain: approved catalog/prices, merchant/legal gates, least-privilege Android Publisher credentials, authenticated RTDN configuration, license testers, upload signing, actual Play signing certificate, internal-track installation and explicit activation/publication approval. Secrets do not belong in Android resources.
+
+## Isolated Play license tests
+
+The **StoxSim Billing Test** APK keeps the registered package `com.stoxsim.app` and
+uses the HTTPS API origin supplied at build time. It stores its session separately
+from the regular app and skips production email and referral links. The standard
+release build uses the production API and requires the standard billing mode.
+Google supports sideloading this build for a registered Play Console license
+tester. Android requires installed builds of the same package to share a signing
+identity, so use a device or Play Store emulator dedicated to the test build.
+[Google Play Billing testing](https://developer.android.com/google/play/billing/test)
+
+1. In Play Console, add your Google account to **License testing**. Configure the
+   Plus and Pro products and monthly base plans for `com.stoxsim.app`. For India
+   Play offers, the app expects ₹199 and ₹499 respectively. Use the test payment
+   methods displayed by Google Play.
+2. Use a fresh staging environment with separate API and web HTTPS domains and
+   independent database, JWT and purchase-token secrets. In `deploy/staging`,
+   copy `.env.example` to a test-specific private env file and configure its
+   staging domains, database user/password and mail. Set the extra values below.
+   Create a verified StoxSim test account on this site for each listed email.
+
+   ```dotenv
+   STOXSIM_PLAY_LICENSE_TEST_EMAILS=tester@example.test
+   STOXSIM_PLAY_PLUS_PRODUCT=stoxsim_plus
+   STOXSIM_PLAY_PRO_PRODUCT=stoxsim_pro
+   STOXSIM_PLAY_PLUS_BASE_PLAN=monthly
+   STOXSIM_PLAY_PRO_BASE_PLAN=monthly
+   STOXSIM_PLAY_TOKEN_ENCRYPTION_KEY=<fresh 32-byte hex key>
+   STOXSIM_PLAY_LICENSE_TEST_CREDENTIALS_FILE=/absolute/path/to/test-publisher.json
+   STOXSIM_PLAY_NOTIFICATION_EMAIL=push@your-project.iam.gserviceaccount.com
+   ```
+
+   Use an Android Publisher service account with access to this Play app. Make
+   the credentials file readable by the container's non-root `stoxsim` user.
+   The overlay mounts it read-only. Configure an authenticated Pub/Sub push
+   subscription for the app's RTDN topic to the isolated API's
+   `/api/v1/billing/play/notifications` endpoint. Set the audience to its full
+   HTTPS URL and use the same push identity as above. This subscription can
+   coexist with any production push subscription.
+3. From `deploy/staging`, build and start the isolated stack on the staging host:
+
+   ```sh
+   docker compose --env-file .env.play-license-test -f compose.yml -f play-license-test.compose.yml up -d --build --wait
+   ```
+
+   The overlay uses the `stoxsim-play-license-test` Compose project and a fresh
+   `stoxsim_play_license_test` database. Use synthetic accounts and data for this
+   stack. The staging Caddy service binds 80 and 443, so allocate an available
+   ingress for those test domains if those ports are already in use.
+4. From `mobile/android/project` on Windows, build and install the test APK:
+
+   ```powershell
+   .\gradlew.bat :app:assemblePlayLicenseTest "-PstoxsimPlayLicenseTestApiUrl=https://api.staging.stoxsim.com"
+   adb install app\build\outputs\apk\playLicenseTest\app-playLicenseTest.apk
+   ```
+
+   Open **StoxSim Billing Test**, sign in with your verified StoxSim test
+   account and open **Plan & practice accounts**. Before approving any checkout,
+   confirm that Google Play shows your license tester account and a test payment
+   method. The backend will accept test purchases only when Google returns the
+   `testPurchase` resource and account/product verification passes.
+5. Verify approved and declined checkout, interruption and restore, renewal,
+   cancellation while access is still valid, and expiry. Compare the test
+   subscription and practice accounts with the isolated web app. Confirm the
+   subscription is marked **TEST**. Exercise cancellation and expiry before
+   shutting down the test stack. Authoritative provider calls still require
+   your Play Console setup and test accounts.
 
 ## Catalog change
 

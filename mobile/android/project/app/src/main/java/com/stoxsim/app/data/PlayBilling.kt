@@ -11,8 +11,10 @@ internal data class PlayOffer(val plan: String, val productId: String, val price
 internal data class PlayBillingState(val available: Boolean = false, val loading: Boolean = false,
     val offers: List<PlayOffer> = emptyList(), val message: String? = null)
 
-internal fun parsePlayConfiguration(json: JSONObject, expectedPackage: String): PlayConfiguration {
+internal fun parsePlayConfiguration(json: JSONObject, expectedPackage: String, licenseTestBuild: Boolean = false): PlayConfiguration {
     if (!json.optBoolean("enabled")) return PlayConfiguration(false, expectedPackage, "", emptyList())
+    val licenseTestMode = if (json.has("licenseTestMode")) json.get("licenseTestMode") else false
+    require(licenseTestMode == licenseTestBuild) { "This app build does not match the billing environment." }
     require(json.getString("packageName") == expectedPackage) { "Subscription configuration is unavailable for this app." }
     val account = json.getString("obfuscatedAccountId")
     require(account.length in 1..64 && account.all { it.isLetterOrDigit() || it in "-_" })

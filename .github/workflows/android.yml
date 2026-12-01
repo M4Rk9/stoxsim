@@ -44,6 +44,8 @@ jobs:
       - uses: gradle/actions/setup-gradle@v6
       - run: sdkmanager 'platforms;android-36' 'build-tools;35.0.0'
       - run: ./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug :app:assembleDebugAndroidTest :app:assembleRelease :app:bundleRelease --console=plain
+      - name: Build isolated Play Billing test variant
+        run: ./gradlew :app:assemblePlayLicenseTest -PstoxsimPlayLicenseTestApiUrl=https://api.billing-test.invalid --console=plain
       - name: Upload test and lint reports
         if: always()
         uses: actions/upload-artifact@v7

@@ -103,6 +103,26 @@ jobs:
           python3 -m py_compile deploy/production/render-monitoring-config.py
       - name: Validate staging Compose interpolation
         run: docker compose --env-file deploy/staging/.env.example -f deploy/staging/compose.yml config --quiet
+      - name: Validate the isolated Play license-test deployment
+        env:
+          STOXSIM_PLAY_LICENSE_TEST_EMAILS: tester@example.test
+          STOXSIM_PLAY_PLUS_PRODUCT: stoxsim_plus
+          STOXSIM_PLAY_PRO_PRODUCT: stoxsim_pro
+          STOXSIM_PLAY_PLUS_BASE_PLAN: monthly
+          STOXSIM_PLAY_PRO_BASE_PLAN: monthly
+          STOXSIM_PLAY_TOKEN_ENCRYPTION_KEY: fixture-only
+          STOXSIM_PLAY_LICENSE_TEST_CREDENTIALS_FILE: /tmp/play-license-test-fixture.json
+          STOXSIM_PLAY_NOTIFICATION_EMAIL: push@fixture.iam.gserviceaccount.com
+        run: |
+          docker compose --env-file deploy/staging/.env.example -f deploy/staging/compose.yml \
+            -f deploy/staging/play-license-test.compose.yml config --format json \
+            | jq -e '.name == "stoxsim-play-license-test"
+              and .services.postgres.environment.POSTGRES_DB == "stoxsim_play_license_test"
+              and .services.backend.environment.DATABASE_URL == "jdbc:postgresql://postgres:5432/stoxsim_play_license_test"
+              and .services.backend.environment.SPRING_PROFILES_ACTIVE == "play-license-test"
+              and .services.backend.environment.STOXSIM_PLAY_BILLING_ENABLED == "false"
+              and .services.backend.environment.STOXSIM_LIVE_PAYMENTS_APPROVED == "false"
+              and .services.frontend.build.args.NEXT_PUBLIC_API_URL == "https://api.staging.stoxsim.com"'
       - name: Render non-secret monitoring fixtures
         run: |
           cp deploy/production/.env.example deploy/production/.env

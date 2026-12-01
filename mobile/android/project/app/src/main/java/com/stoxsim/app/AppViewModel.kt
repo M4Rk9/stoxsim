@@ -856,7 +856,8 @@ internal class AppViewModel(application: Application) : AndroidViewModel(applica
         closeBilling()
         mutable.update { it.copy(billing = PlayBillingState(loading = true)) }
         section("playBilling") {
-            val config = parsePlayConfiguration(api.objectData("billing/play/config"), getApplication<Application>().packageName)
+            val config = parsePlayConfiguration(api.objectData("billing/play/config"),
+                getApplication<Application>().packageName, BuildConfig.PLAY_LICENSE_TEST)
             if (mutable.value.user?.id != userId) return@section
             if (!config.enabled) {
                 mutable.update { it.copy(billing = PlayBillingState(message = "Subscriptions are not available for purchase yet.")) }

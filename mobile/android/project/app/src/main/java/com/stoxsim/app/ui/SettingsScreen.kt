@@ -12,6 +12,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import com.stoxsim.app.AppState
 import com.stoxsim.app.AppViewModel
+import com.stoxsim.app.BuildConfig
 import com.stoxsim.app.data.*
 import org.json.JSONObject
 
@@ -128,6 +129,11 @@ internal fun validNewPassword(value: String) = value.length in 8..72 && value.to
     val user = state.user ?: return
     val context = androidx.compose.ui.platform.LocalContext.current
     val subscription = state.data["subscription"]
+    if (BuildConfig.PLAY_LICENSE_TEST) {
+        Panel(title = "Google Play license testing") {
+            Text("Use your Google Play license tester account. Continue only when Google Play displays a test purchase and offers a test payment method.")
+        }
+    }
     val hasPaidAccess = subscription?.text("plan").orEmpty() !in setOf("", "FREE") &&
         subscription?.text("status") !in setOf("EXPIRED", "REVOKED")
     Panel("PLAN & PRACTICE ACCOUNTS", "Your benefits") {
@@ -158,7 +164,9 @@ internal fun validNewPassword(value: String) = value.length in 8..72 && value.to
         else if (offer != null) {
             Text(offer.price, style = MaterialTheme.typography.titleLarge); Muted(offer.renewal)
             Button({ (context as? android.app.Activity)?.let { purchase(it, offer.productId) } },
-                enabled = state.billing.available && !state.working && !hasPaidAccess) { Text("Subscribe with Google Play") }
+                enabled = state.billing.available && !state.working && !hasPaidAccess) {
+                Text(if (BuildConfig.PLAY_LICENSE_TEST) "Open Play test checkout" else "Subscribe with Google Play")
+            }
         } else {
             val catalogPrice = plan.optDouble("monthlyPriceInr")
             if (catalogPrice.isFinite() && catalogPrice > 0)

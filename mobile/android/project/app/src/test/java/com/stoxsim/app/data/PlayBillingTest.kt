@@ -17,6 +17,17 @@ class PlayBillingTest {
             assertThrows(IllegalArgumentException::class.java) { parsePlayConfiguration(value, "com.stoxsim.app") }
         }
     }
+    @Test fun enabledCatalogMustMatchTheBuildsBillingEnvironment() {
+        val staging = config().put("licenseTestMode", true)
+        assertTrue(parsePlayConfiguration(staging, "com.stoxsim.app", licenseTestBuild = true).enabled)
+        assertThrows(IllegalArgumentException::class.java) { parsePlayConfiguration(staging, "com.stoxsim.app") }
+        assertThrows(IllegalArgumentException::class.java) {
+            parsePlayConfiguration(config(), "com.stoxsim.app", licenseTestBuild = true)
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            parsePlayConfiguration(config().put("licenseTestMode", "false"), "com.stoxsim.app")
+        }
+    }
     @Test fun pendingUnboundOrDifferentAccountPurchasesAreNeverSubmitted() {
         val value = parsePlayConfiguration(config(), "com.stoxsim.app")
         assertTrue(maySubmitPlayPurchase(value, "com.stoxsim.app", listOf("stoxsim_plus"), "opaque-account-123", true))

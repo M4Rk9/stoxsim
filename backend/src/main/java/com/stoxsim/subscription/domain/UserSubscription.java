@@ -22,6 +22,7 @@ import jakarta.persistence.Version;
 @Entity
 @Table(name = "user_subscription")
 public class UserSubscription {
+    public static final String PLAY_LICENSE_TEST_PROVIDER = "GOOGLE_PLAY_LICENSE_TEST";
 
     @Id
     @GeneratedValue(strategy = GenerationType.UUID)
@@ -146,8 +147,10 @@ public class UserSubscription {
     public Instant getBillingAccessUntil() { return billingAccessUntil; }
     public void setBillingAccessUntil(Instant until) { billingAccessUntil = until; }
     public boolean isLiveBilling() { return "RAZORPAY".equals(billingProvider) || "GOOGLE_PLAY".equals(billingProvider); }
+    public boolean isPlayLicenseTest() { return PLAY_LICENSE_TEST_PROVIDER.equals(billingProvider); }
+    public boolean usesProviderDeadline() { return isLiveBilling() || isPlayLicenseTest(); }
     public SubscriptionPlan effectivePlan() {
-        if (isLiveBilling() && (billingAccessUntil == null || !billingAccessUntil.isAfter(Instant.now()))) return SubscriptionPlan.FREE;
+        if (usesProviderDeadline() && (billingAccessUntil == null || !billingAccessUntil.isAfter(Instant.now()))) return SubscriptionPlan.FREE;
         if (status != SubscriptionStatus.ACTIVE) return SubscriptionPlan.FREE;
         if (isTestBilling() && (testAccessUntil == null || !Instant.now().isBefore(testAccessUntil)
             || !user.isPlatformAdmin() || !user.isEmailVerified())) return SubscriptionPlan.FREE;
@@ -159,7 +162,7 @@ public class UserSubscription {
         return effective;
     }
     public boolean hasCurrentAccess(Instant now) {
-        Instant deadline = isLiveBilling() ? billingAccessUntil : currentPeriodEnd;
+        Instant deadline = usesProviderDeadline() ? billingAccessUntil : currentPeriodEnd;
         return deadline != null && deadline.isAfter(now);
     }
     public void clearTestBenefits(Instant now) {

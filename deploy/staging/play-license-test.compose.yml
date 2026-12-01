@@ -1,0 +1,47 @@
+name: stoxsim-play-license-test
+
+services:
+  postgres:
+    environment:
+      POSTGRES_DB: stoxsim_play_license_test
+
+  backend:
+    image: stoxsim-play-license-test-api:local
+    build:
+      context: ../../backend
+    environment:
+      SPRING_PROFILES_ACTIVE: play-license-test
+      DATABASE_URL: jdbc:postgresql://postgres:5432/stoxsim_play_license_test
+      STOXSIM_LIVE_PAYMENTS_APPROVED: "false"
+      STOXSIM_BILLING_LIVE_ENABLED: "false"
+      STOXSIM_PLAY_BILLING_ENABLED: "false"
+      STOXSIM_BILLING_TEST_ENABLED: "false"
+      STOXSIM_REWARDS_ENABLED: "false"
+      FINWIZ_PAID_ENABLED: "false"
+      ALPACA_API_KEY_ID: ""
+      ALPACA_API_SECRET_KEY: ""
+      ALPACA_INSTRUMENT_SYNC_ON_STARTUP: "false"
+      ALPACA_POLLING_ENABLED: "false"
+      STOXSIM_PLAY_LICENSE_TEST_EMAILS: ${STOXSIM_PLAY_LICENSE_TEST_EMAILS:?Set the test StoxSim account emails}
+      STOXSIM_PLAY_PLUS_PRODUCT: ${STOXSIM_PLAY_PLUS_PRODUCT:?Set the Play Plus product}
+      STOXSIM_PLAY_PRO_PRODUCT: ${STOXSIM_PLAY_PRO_PRODUCT:?Set the Play Pro product}
+      STOXSIM_PLAY_PLUS_BASE_PLAN: ${STOXSIM_PLAY_PLUS_BASE_PLAN:?Set the Play Plus base plan}
+      STOXSIM_PLAY_PRO_BASE_PLAN: ${STOXSIM_PLAY_PRO_BASE_PLAN:?Set the Play Pro base plan}
+      STOXSIM_PLAY_TOKEN_ENCRYPTION_KEY: ${STOXSIM_PLAY_TOKEN_ENCRYPTION_KEY:?Set a dedicated 32-byte hex key}
+      STOXSIM_PLAY_CREDENTIALS_FILE: /run/secrets/play-license-test-publisher.json
+      STOXSIM_PLAY_NOTIFICATION_AUDIENCE: https://${STAGING_API_DOMAIN:?Set the separate test API domain}/api/v1/billing/play/notifications
+      STOXSIM_PLAY_NOTIFICATION_EMAIL: ${STOXSIM_PLAY_NOTIFICATION_EMAIL:?Set the authenticated test push identity}
+    volumes:
+      - type: bind
+        source: ${STOXSIM_PLAY_LICENSE_TEST_CREDENTIALS_FILE:?Set the test publisher credential file}
+        target: /run/secrets/play-license-test-publisher.json
+        read_only: true
+        bind:
+          create_host_path: false
+
+  frontend:
+    image: stoxsim-play-license-test-web:local
+    build:
+      context: ../../frontend
+      args:
+        NEXT_PUBLIC_API_URL: https://${STAGING_API_DOMAIN:?Set the separate test API domain}

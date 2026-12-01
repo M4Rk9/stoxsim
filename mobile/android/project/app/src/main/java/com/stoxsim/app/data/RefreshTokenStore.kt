@@ -17,9 +17,9 @@ internal interface RefreshTokenStore {
 }
 
 /** Only the rotating refresh secret is persisted. The encryption key never leaves AndroidKeyStore. */
-internal class EncryptedRefreshTokenStore(context: Context) : RefreshTokenStore {
-    private val preferences = context.getSharedPreferences("native_session", Context.MODE_PRIVATE)
-    private val alias = "stoxsim.native.refresh.v1"
+internal class EncryptedRefreshTokenStore(context: Context, storageSuffix: String = "") : RefreshTokenStore {
+    private val preferences = context.getSharedPreferences("native_session$storageSuffix", Context.MODE_PRIVATE)
+    private val alias = "stoxsim.native.refresh.v1$storageSuffix"
 
     private fun key(): SecretKey {
         val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }

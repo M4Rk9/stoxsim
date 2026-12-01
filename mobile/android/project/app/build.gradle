@@ -5,6 +5,18 @@ plugins {
 }
 def uploadSigning = ['STOXSIM_UPLOAD_KEYSTORE', 'STOXSIM_UPLOAD_STORE_PASSWORD', 'STOXSIM_UPLOAD_KEY_ALIAS', 'STOXSIM_UPLOAD_KEY_PASSWORD'].collectEntries { [(it): System.getenv(it)] }
 def hasUploadSigning = uploadSigning.values().every { it != null && !it.isBlank() }
+def licenseTestOrigin = providers.gradleProperty('stoxsimPlayLicenseTestApiUrl').orNull
+def licenseTestApiUrl = 'https://play-license-test.invalid/'
+if (licenseTestOrigin != null) {
+    def origin = new URI(licenseTestOrigin)
+    def host = origin.host?.toLowerCase(Locale.ROOT)?.replaceFirst(/\.$/, '')
+    if (origin.scheme != 'https' || !host || host in ['stoxsim.com', 'www.stoxsim.com', 'api.stoxsim.com']
+            || origin.userInfo != null || origin.query != null || origin.fragment != null
+            || !(origin.path in ['', '/'])) {
+        throw new GradleException('stoxsimPlayLicenseTestApiUrl must be a separate HTTPS API origin')
+    }
+    licenseTestApiUrl = origin.resolve('/').toASCIIString()
+}
 android {
     namespace 'com.stoxsim.app'
     compileSdk 36
@@ -15,6 +27,9 @@ android {
         versionCode 14
         versionName '0.6.0'
         testInstrumentationRunner 'androidx.test.runner.AndroidJUnitRunner'
+        buildConfigField 'String', 'API_BASE_URL', '"https://api.stoxsim.com/"'
+        buildConfigField 'boolean', 'PLAY_LICENSE_TEST', 'false'
+        manifestPlaceholders = [stoxsimAppLabel: '@string/app_name', stoxsimAppLinkHost: 'stoxsim.com']
     }
     signingConfigs {
         if (hasUploadSigning) {
@@ -27,6 +42,15 @@ android {
         }
     }
     buildTypes {
+        playLicenseTest {
+            initWith debug
+            matchingFallbacks = ['debug']
+            versionNameSuffix '-play-license-test'
+            buildConfigField 'String', 'API_BASE_URL', "\"$licenseTestApiUrl\""
+            buildConfigField 'boolean', 'PLAY_LICENSE_TEST', 'true'
+            manifestPlaceholders = [stoxsimAppLabel: 'StoxSim Billing Test',
+                stoxsimAppLinkHost: 'play-license-test.invalid']
+        }
         release {
             if (hasUploadSigning) signingConfig signingConfigs.upload
             minifyEnabled true
@@ -34,7 +58,7 @@ android {
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
         }
     }
-    buildFeatures { compose true }
+    buildFeatures { compose true; buildConfig true }
     compileOptions {
         coreLibraryDesugaringEnabled true
         sourceCompatibility JavaVersion.VERSION_17
@@ -43,6 +67,16 @@ android {
     kotlinOptions { jvmTarget = '17' }
     lint { checkReleaseBuilds true }
 }
+
+def verifyPlayLicenseTestOrigin = tasks.register('verifyPlayLicenseTestOrigin') {
+    inputs.property('origin', licenseTestOrigin ?: '')
+    doLast {
+        if (inputs.properties.origin.isBlank()) {
+            throw new GradleException('Set -PstoxsimPlayLicenseTestApiUrl to the isolated HTTPS API origin')
+        }
+    }
+}
+tasks.matching { it.name == 'prePlayLicenseTestBuild' }.configureEach { dependsOn verifyPlayLicenseTestOrigin }
 dependencies {
     coreLibraryDesugaring 'com.android.tools:desugar_jdk_libs:2.1.5'
     implementation 'com.android.billingclient:billing:9.1.0'

@@ -8,6 +8,7 @@ public class BillingConfig {
     public final boolean razorpayEnabled,playEnabled;
     public final String keyId,keySecret,webhookSecret,plusPlan,proPlan,packageName,plusProduct,proProduct,plusBasePlan,proBasePlan;
     public final String googleCredentialsFile,tokenEncryptionKey,notificationAudience,notificationEmail;
+    final PlayLicenseTestMode playLicenseTest;
     public BillingConfig(
         @Value("${stoxsim.billing.live.approved:${STOXSIM_LIVE_PAYMENTS_APPROVED:false}}") boolean approved,
         @Value("${stoxsim.billing.live.enabled:${STOXSIM_BILLING_LIVE_ENABLED:false}}") boolean razorpay,
@@ -25,11 +26,16 @@ public class BillingConfig {
         @Value("${stoxsim.billing.play.credentials-file:${STOXSIM_PLAY_CREDENTIALS_FILE:}}") String credentials,
         @Value("${stoxsim.billing.play.token-encryption-key:${STOXSIM_PLAY_TOKEN_ENCRYPTION_KEY:}}") String encryption,
         @Value("${stoxsim.billing.play.notification-audience:${STOXSIM_PLAY_NOTIFICATION_AUDIENCE:}}") String audience,
-        @Value("${stoxsim.billing.play.notification-email:${STOXSIM_PLAY_NOTIFICATION_EMAIL:}}") String email) {
-        this.razorpayEnabled=approved&&razorpay;this.playEnabled=approved&&play;
+        @Value("${stoxsim.billing.play.notification-email:${STOXSIM_PLAY_NOTIFICATION_EMAIL:}}") String email,
+        PlayLicenseTestMode playLicenseTest) {
+        this.playLicenseTest=playLicenseTest;
+        boolean licenseTest=playLicenseTest.enabled();
+        this.razorpayEnabled=approved&&razorpay;this.playEnabled=licenseTest||(approved&&play);
         this.keyId=keyId;this.keySecret=keySecret;this.webhookSecret=webhookSecret;this.plusPlan=plusPlan;this.proPlan=proPlan;
         this.packageName=packageName;this.plusProduct=plusProduct;this.proProduct=proProduct;this.plusBasePlan=plusBasePlan;this.proBasePlan=proBasePlan;
         googleCredentialsFile=credentials;tokenEncryptionKey=encryption;notificationAudience=audience;notificationEmail=email;
+        if(licenseTest&&(approved||razorpay||play||!PlayLicenseTestMode.isolatedHttpsUrl(audience)))
+            throw new IllegalStateException("Play license testing requires a separate notification endpoint and disabled live billing");
         if((razorpay||play)&&!approved) throw new IllegalStateException("Live billing requires explicit owner activation approval");
         if(razorpayEnabled&&(!keyId.matches("rzp_live_[A-Za-z0-9]+")||keySecret.isBlank()||webhookSecret.length()<32
             ||!plusPlan.matches("plan_[A-Za-z0-9]+")||!proPlan.matches("plan_[A-Za-z0-9]+")||plusPlan.equals(proPlan)))
