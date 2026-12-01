@@ -41,11 +41,13 @@ public record SubscriptionResponse(
             java.util.Arrays.stream(SubscriptionPlan.values()).map(PlanResponse::from).toList(),
             subscription.isTestBilling()
                 ? "TEST benefits only: simulated payments, separate sandboxes, no premium competition access."
+                : subscription.isPlayLicenseTest() ? "Google Play license-test subscription. Applies to this test environment."
                 : subscription.isLiveBilling() ? "Provider-verified subscription. Standard competition capital remains separate."
                 : billingEnabled ? "Subscription checkout is available from Account."
                 : "Paid billing is not enabled. Standard competition capital always remains separate.",
-            subscription.isTestBilling() ? "TEST" : subscription.isLiveBilling() ? "LIVE" : billingEnabled ? "AVAILABLE" : "DISABLED",
-            subscription.getTestAccessUntil()
+            subscription.isTestBilling() || subscription.isPlayLicenseTest() ? "TEST"
+                : subscription.isLiveBilling() ? "LIVE" : billingEnabled ? "AVAILABLE" : "DISABLED",
+            subscription.isPlayLicenseTest() ? subscription.getBillingAccessUntil() : subscription.getTestAccessUntil()
         );
     }
 }

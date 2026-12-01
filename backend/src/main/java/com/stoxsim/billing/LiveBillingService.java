@@ -3,6 +3,7 @@ package com.stoxsim.billing;
 import java.sql.*;
 import java.time.*;
 import java.util.*;
+import com.stoxsim.auth.domain.AppUser;
 import com.stoxsim.auth.repository.AppUserRepository;
 import com.stoxsim.subscription.domain.*;
 import com.stoxsim.subscription.provider.*;
@@ -25,7 +26,8 @@ public class LiveBillingService {
     public record Entry(UUID id,String provider,String plan,String status,Instant currentPeriodEnd,Instant accessUntil,String cancellationStatus,String providerReference,String managementUrl) {}
     public record Overview(boolean enabled,boolean razorpayEnabled,boolean googlePlayEnabled,String keyId,List<Entry> entries,String historyCoverage) {}
     public record PlayProduct(String plan,String productId,String basePlanId,int monthlyPricePaise) {}
-    public record PlayConfig(boolean enabled,String packageName,String obfuscatedAccountId,List<PlayProduct> products) {}
+    public record PlayConfig(boolean enabled,String packageName,String obfuscatedAccountId,List<PlayProduct> products,
+        boolean licenseTestMode) {}
     private record Row(UUID id,UUID userId,String provider,String plan,String reference,String product,Integer agreedAmountPaise,String playBasePlan,String encryptedToken,String status,Instant paidThrough,Instant accessUntil,int paidCount,String cancellation,Instant cancelAt,Integer remaining,boolean revoked) {}
     private final JdbcTemplate db;private final AppUserRepository users;private final BillingConfig config;
     private final RazorpayLiveClient razorpay;private final GooglePlayClient play;private final PurchaseTokenVault vault;
@@ -33,12 +35,19 @@ public class LiveBillingService {
     private final UserSubscriptionRepository subscriptionRows;private final VirtualAccountRepository accounts;private final SandboxOrderCleanup cleanup;private final Clock clock;
     public LiveBillingService(JdbcTemplate db,AppUserRepository users,BillingConfig config,RazorpayLiveClient razorpay,GooglePlayClient play,PurchaseTokenVault vault,ObjectMapper json,PlatformTransactionManager manager,SubscriptionService subscriptions,UserSubscriptionRepository subscriptionRows,VirtualAccountRepository accounts,SandboxOrderCleanup cleanup,Clock clock){
         this.db=db;this.users=users;this.config=config;this.razorpay=razorpay;this.play=play;this.vault=vault;this.json=json;tx=new TransactionTemplate(manager);tx.setTimeout(60);this.subscriptions=subscriptions;this.subscriptionRows=subscriptionRows;this.accounts=accounts;this.cleanup=cleanup;this.clock=clock;}
-    private void learner(UUID actor){var user=users.findById(actor).orElseThrow(()->error(HttpStatus.UNAUTHORIZED,"Sign in again"));if(!user.isEmailVerified())throw error(HttpStatus.FORBIDDEN,"Verify your email before purchasing");}
+    private AppUser learner(UUID actor){var user=users.findById(actor).orElseThrow(()->error(HttpStatus.UNAUTHORIZED,"Sign in again"));if(!user.isEmailVerified())throw error(HttpStatus.FORBIDDEN,"Verify your email before purchasing");return user;}
     public Overview overview(UUID actor){return new Overview(config.razorpayEnabled||config.playEnabled,config.razorpayEnabled,config.playEnabled,config.razorpayEnabled?config.keyId:null,db.query("SELECT * FROM billing_purchase WHERE user_id=? ORDER BY created_at DESC LIMIT 50",this::map,actor).stream().map(this::view).toList(),"Observed subscription records only. Verified charge totals are not a complete provider settlement statement.");}
     public PlayConfig playConfig(UUID actor){
-        if(!config.playEnabled)return new PlayConfig(false,config.packageName,null,List.of());learner(actor);
-        String reference=tx.execute(s->{users.findByIdForUpdate(actor).orElseThrow();return accountReference(actor);});
-        return new PlayConfig(true,config.packageName,reference,List.of(new PlayProduct("PLUS",config.plusProduct,config.plusBasePlan,SubscriptionPlan.PLUS.monthlyPricePaise()),new PlayProduct("PRO",config.proProduct,config.proBasePlan,SubscriptionPlan.PRO.monthlyPricePaise())));}
+        boolean licenseTest=config.playLicenseTest.enabled();
+        if(!config.playEnabled)return new PlayConfig(false,config.packageName,null,List.of(),licenseTest);
+        requirePlayTester(learner(actor));
+        String reference=tx.execute(s->{requirePlayTester(users.findByIdForUpdate(actor).orElseThrow());return accountReference(actor);});
+        return new PlayConfig(true,config.packageName,reference,List.of(new PlayProduct("PLUS",config.plusProduct,config.plusBasePlan,SubscriptionPlan.PLUS.monthlyPricePaise()),new PlayProduct("PRO",config.proProduct,config.proBasePlan,SubscriptionPlan.PRO.monthlyPricePaise())),licenseTest);}
+
+    private void requirePlayTester(AppUser user){
+        if(config.playLicenseTest.enabled() && (!user.isEmailVerified() || !config.playLicenseTest.allows(user)))
+            throw error(HttpStatus.FORBIDDEN,"This account is not approved for Play license testing");
+    }
     private String accountReference(UUID actor){db.update("INSERT INTO billing_customer(user_id,account_reference) VALUES (?,?) ON CONFLICT(user_id) DO NOTHING",actor,UUID.randomUUID());return db.queryForObject("SELECT account_reference::text FROM billing_customer WHERE user_id=?",String.class,actor);}
     public Entry create(UUID actor,String plan,UUID key){
         learner(actor);requireRazorpay();if(!Set.of("PLUS","PRO").contains(plan))throw error(HttpStatus.BAD_REQUEST,"Choose Plus or Pro");
@@ -73,11 +82,11 @@ public class LiveBillingService {
             JsonNode acknowledged=razorpay.cancel(item.reference,atEnd);validateRazorpayIdentity(item,acknowledged);
             db.update("UPDATE billing_purchase SET cancellation_status='CONFIRMED' WHERE id=?",id);return applyRazorpay(row(id),acknowledged);});}
     public Entry verifyPlay(UUID actor,String token,String product){
-        learner(actor);requirePlay();String hash=vault.hash(token);
+        requirePlayTester(learner(actor));requirePlay();String hash=vault.hash(token);
         // Commit the verified token before acknowledging it so the worker can recover
         // even if Play times out or the app closes after submitting the purchase.
         UUID id=tx.execute(s->{
-            users.findByIdForUpdate(actor).orElseThrow();
+            requirePlayTester(users.findByIdForUpdate(actor).orElseThrow());
             var found=db.query("SELECT * FROM billing_purchase WHERE token_hash=?",this::map,hash);
             if(!found.isEmpty()){
                 Row existing=found.getFirst();
@@ -105,7 +114,12 @@ public class LiveBillingService {
     }
     private String validatePlay(UUID actor,String product,String expectedBasePlan,JsonNode remote){
         if(!remote.path("externalAccountIdentifiers").path("obfuscatedExternalAccountId").asText().equals(accountReference(actor)))throw error(HttpStatus.FORBIDDEN,"Purchase belongs to another account or product");
-        if(remote.has("testPurchase"))throw error(HttpStatus.CONFLICT,"License test purchases cannot grant production entitlements");
+        if(config.playLicenseTest.enabled()){
+            if(!remote.path("testPurchase").isObject())
+                throw error(HttpStatus.CONFLICT,"Only Google Play license-test purchases are accepted here");
+        }else if(remote.has("testPurchase")){
+            throw error(HttpStatus.CONFLICT,"License test purchases cannot grant production entitlements");
+        }
         JsonNode lines=remote.path("lineItems");if(!lines.isArray()||lines.size()!=1)throw error(HttpStatus.CONFLICT,"Purchase must contain one supported subscription");
         JsonNode line=lines.get(0);String actualBasePlan=line.path("offerDetails").path("basePlanId").asText();
         if(!line.path("productId").asText().equals(product)||!actualBasePlan.matches("[a-z0-9][a-z0-9_.-]{0,149}")||(expectedBasePlan!=null&&!expectedBasePlan.equals(actualBasePlan))||!line.path("autoRenewingPlan").isObject()||line.path("autoRenewingPlan").has("installmentDetails"))throw error(HttpStatus.CONFLICT,"Purchase does not match the server catalog");return actualBasePlan;}
@@ -163,7 +177,9 @@ public class LiveBillingService {
         Row item=row(id);Instant until=item.accessUntil;boolean active=until!=null&&until.isAfter(clock.instant());var current=subscriptionRows.findByUserIdForUpdate(item.userId).orElseThrow();
         if(!Objects.equals(current.getProviderSubscriptionReference(),item.id.toString())&&!active&&current.getBillingProvider()!=null&&!current.isTestBilling())return;
         if(active)noOtherPurchase(item.userId,item.id);
-        subscriptions.applyProviderUpdate(new BillingSubscriptionUpdate(item.userId,SubscriptionPlan.valueOf(item.plan),active?SubscriptionStatus.ACTIVE:(terminal(item.status)?SubscriptionStatus.CANCELED:SubscriptionStatus.PAST_DUE),item.provider,accountReference(item.userId),item.id.toString(),item.paidThrough));
+        String entitlementProvider = config.playLicenseTest.enabled() && "GOOGLE_PLAY".equals(item.provider)
+            ? UserSubscription.PLAY_LICENSE_TEST_PROVIDER : item.provider;
+        subscriptions.applyProviderUpdate(new BillingSubscriptionUpdate(item.userId,SubscriptionPlan.valueOf(item.plan),active?SubscriptionStatus.ACTIVE:(terminal(item.status)?SubscriptionStatus.CANCELED:SubscriptionStatus.PAST_DUE),entitlementProvider,accountReference(item.userId),item.id.toString(),item.paidThrough));
         current.setBillingAccessUntil(until);
         for(UUID accountId:accounts.findSandboxesByUserId(item.userId).stream().map(a->a.getId()).sorted().toList()){
             var account=accounts.findByIdForUpdate(accountId).orElseThrow();
@@ -197,7 +213,7 @@ public class LiveBillingService {
     private void noOtherPurchase(UUID actor,UUID except){
         Integer count=db.queryForObject("SELECT count(*) FROM billing_purchase WHERE user_id=? AND (?::uuid IS NULL OR id<>?) AND (status NOT IN ('CANCELED','EXPIRED','REVOKED') OR access_until>now() OR renewal_stopped=false)",Integer.class,actor,except,except);
         if(count>0)throw error(HttpStatus.CONFLICT,"Manage the existing subscription before starting another purchase");
-        var current=subscriptionRows.findByUserIdForUpdate(actor).orElseThrow();if(current.getBillingProvider()!=null&&!Set.of("RAZORPAY","GOOGLE_PLAY").contains(current.getBillingProvider())&&current.effectivePlan()!=SubscriptionPlan.FREE)throw error(HttpStatus.CONFLICT,"Existing subscription must end before purchasing");}
+        var current=subscriptionRows.findByUserIdForUpdate(actor).orElseThrow();if(current.getBillingProvider()!=null&&!current.usesProviderDeadline()&&current.effectivePlan()!=SubscriptionPlan.FREE)throw error(HttpStatus.CONFLICT,"Existing subscription must end before purchasing");}
     public void reconcileDue(){
         var ids=db.query("SELECT id FROM billing_purchase WHERE renewal_stopped=false OR access_until IS NOT NULL ORDER BY updated_at LIMIT 20",(rs,n)->rs.getObject(1,UUID.class));
         for(UUID id:ids)try{tx.executeWithoutResult(s->refreshLocked(lock(id)));}catch(RuntimeException ex){

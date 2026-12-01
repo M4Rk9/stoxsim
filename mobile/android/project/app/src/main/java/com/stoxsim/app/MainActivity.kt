@@ -40,6 +40,7 @@ class MainActivity : ComponentActivity() {
         // Do not leave the secret URL on the activity's reusable launch intent.
         incoming.data = null
         incoming.action = Intent.ACTION_MAIN
+        if (BuildConfig.PLAY_LICENSE_TEST) return
         if (isInvite) model.receiveReferralLink(raw) else model.receiveEmailLink(raw)
     }
 }
