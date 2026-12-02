@@ -62,7 +62,7 @@ export default function DerivativesPage() {
   const [accepted, setAccepted] = useState(false);
   const [previewUntil, setPreviewUntil] = useState(0);
   const [now, setNow] = useState(0);
-  const [advanced, setAdvanced] = useState(false);
+  const [section, setSection] = useState("chain");
   const [search, setSearch] = useState("");
   const [kind, setKind] = useState("ALL");
   const [working, setWorking] = useState(false);
@@ -151,6 +151,7 @@ export default function DerivativesPage() {
     if (first && (first.underlyingKey !== c.underlyingKey || first.expiry !== c.expiry)) {
       setOrderError("Use the same index and expiry as the basket, or clear it first."); return;
     }
+    setSection("strategy");
     setBasket([...basket, { contract: c, action: ticket.action, lots: size }]);
     setTicket(undefined); setPreview(undefined);
   }
@@ -210,18 +211,11 @@ export default function DerivativesPage() {
     {enabled === undefined && <p role="status">Checking virtual derivatives access…</p>}
     {enabled === false && <section className={styles.card}><h2>Availability</h2><p role="status">{catalogError || "Virtual derivatives are currently unavailable."}</p><p>{catalogError ? "Please retry when your connection is available." : "This server has not enabled virtual F&O trading. Contract selection, quotes and orders will appear here when it is enabled."}</p><a href="/markets/derivatives">Check again</a></section>}
     {enabled && <>
-      <nav className={styles.sectionNav} aria-label="Derivatives sections"><a href="#derivative-market-heading">Contracts</a><a href="#derivative-positions-heading">Wallet and positions</a>{ticket && <a href="#derivative-order">Order review</a>}</nav>
-      <section className={`${styles.card} ${styles.guide}`} aria-label="Practice guide">
-        <div className={styles.controls}>
-          <button type="button" aria-pressed={!advanced} onClick={() => setAdvanced(false)}>Beginner view</button>
-          <button type="button" aria-pressed={advanced} onClick={() => setAdvanced(true)}>Advanced view</button>
-        </div>
-        {!advanced && <p>Choose an index and expiry, select a contract, then review the risk before practising.
-          A call gains expiry value above its strike; a put gains expiry value below it. Premium is the price per unit;
-          one lot contains the contract’s stated number of units. Futures expose you to the full contract value.</p>}
-        <p>Contract prices and option premiums are not the index spot price. Spot, Greeks and open interest are unavailable in this workspace.</p>
-      </section>
-      <section className={`${styles.card} ${styles.chainCard}`} aria-labelledby="derivative-market-heading">
+      <nav className={styles.sectionNav} aria-label="Derivatives sections">
+        {[["chain", "Option chain"], ["positions", "Positions"], ["orders", "Orders"], ["strategy", "Strategies"]].map(([key, label]) =>
+          <button key={key} type="button" aria-pressed={section === key} onClick={() => setSection(key)}>{label}</button>)}
+      </nav>
+      <section hidden={section !== "chain"} className={`${styles.card} ${styles.chainCard}`} aria-labelledby="derivative-market-heading">
         <h2 id="derivative-market-heading">NSE index contracts</h2>
         <div className={styles.controls}>
           <label>Underlying <select value={index} disabled={working} onChange={event => { setIndex(event.target.value as typeof index); setTicket(undefined); setPreview(undefined); }}>
@@ -231,7 +225,7 @@ export default function DerivativesPage() {
             setExpiry(event.target.value); setOffset(0); setTicket(undefined); setPreview(undefined);
           }}>
             {!expiries.length && <option value="">No expiry available</option>}
-            {expiries.map(date => <option key={date}>{date}</option>)}
+            {expiries.map(date => <option key={date} value={date}>{new Date(`${date}T00:00:00+05:30`).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric", timeZone: "Asia/Kolkata" })}</option>)}
           </select></label>
           <button type="button" disabled={loading || working} onClick={() => setRevision(value => value + 1)}>Refresh quotes</button>
         </div>
@@ -257,9 +251,9 @@ export default function DerivativesPage() {
           <table aria-label="Index option chain" className={styles.chain}>
             <thead><tr><th scope="col">Call</th><th scope="col">Strike</th><th scope="col">Put</th></tr></thead>
             <tbody>{[...strikes].map(([strike, row]) => <tr key={strike}>
-              <td>{row.call && <><MarketQuote market={row.call} />{advanced && <small>{row.call.contract.symbol} · {row.call.contract.providerKey ?? row.call.contract.id}</small>}<button type="button" disabled={!row.call.fresh || working} onClick={() => row.call && start(row.call, "OPEN_LONG")} aria-label={`Buy ${strike} call`}>Buy call</button></>}</td>
-              <th scope="row">{money(strike)}</th>
-              <td>{row.put && <><MarketQuote market={row.put} />{advanced && <small>{row.put.contract.symbol} · {row.put.contract.providerKey ?? row.put.contract.id}</small>}<button type="button" disabled={!row.put.fresh || working} onClick={() => row.put && start(row.put, "OPEN_LONG")} aria-label={`Buy ${strike} put`}>Buy put</button></>}</td>
+              <td>{row.call && <><MarketQuote market={row.call} /><button type="button" disabled={!row.call.fresh || working} onClick={() => row.call && start(row.call, "OPEN_LONG")} aria-label={`Buy ${strike} call`}>Buy call</button></>}</td>
+              <th scope="row">{strike.toLocaleString("en-IN")}</th>
+              <td>{row.put && <><MarketQuote market={row.put} /><button type="button" disabled={!row.put.fresh || working} onClick={() => row.put && start(row.put, "OPEN_LONG")} aria-label={`Buy ${strike} put`}>Buy put</button></>}</td>
             </tr>)}</tbody>
           </table>
         </div>}
@@ -315,12 +309,12 @@ export default function DerivativesPage() {
         </section>}
         {orderError && <p role="alert">{orderError}</p>}
       </form>}
-      <BasketWorkspace legs={basket} onChange={setBasket} disabled={working} onBusy={setWorking}
-        onFilled={message => { setNotice(message); setTicket(undefined); setPreview(undefined); setRevision(value => value + 1); }} />
+      <div hidden={section !== "strategy"}><BasketWorkspace legs={basket} onChange={setBasket} disabled={working} onBusy={setWorking}
+        onFilled={message => { setNotice(message); setTicket(undefined); setPreview(undefined); setRevision(value => value + 1); }} /></div>
       {notice && <p role="status">{notice}</p>}
 
-      <section className={`${styles.card} ${styles.wallet}`} aria-labelledby="derivative-positions-heading">
-        <h2 id="derivative-positions-heading">Virtual positions and wallet</h2>
+      <section hidden={section !== "positions" && section !== "orders"} className={`${styles.card} ${styles.wallet}`} aria-labelledby="derivative-positions-heading">
+        <h2 id="derivative-positions-heading">{section === "orders" ? "Executed orders" : "Positions and funds"}</h2>
         {portfolioError && <p role="alert">{portfolioError}</p>}
         {portfolio && <>
           <dl className={styles.totals}>
@@ -329,16 +323,17 @@ export default function DerivativesPage() {
             <div><dt>Realized P&amp;L</dt><dd>{money(portfolio.realizedPnl)}</dd></div>
             <div><dt>Marked equity</dt><dd>{money(portfolio.totalEquity)}</dd></div>
           </dl>
+          {section === "orders" && portfolio.fills.length === 0 && <p>Your executed virtual orders will appear here.</p>}
           {portfolio.totalEquity == null && <p>Marked equity requires fresh prices for every position.</p>}
-          {portfolio.positions.length === 0 && <p>No open derivative positions.</p>}
-          {portfolio.positions.map(position => <div key={position.market.contract.id} className={styles.future}>
+          {section === "positions" && portfolio.positions.length === 0 && <p>No open derivative positions.</p>}
+          {section === "positions" && portfolio.positions.map(position => <div key={position.market.contract.id} className={styles.future}>
             <div><strong>{position.market.contract.symbol}</strong><small>{position.direction} · {position.lots} lots · Entry {money(position.averageEntry)} · Unrealized P&amp;L {money(position.unrealizedPnl)}</small>
               {position.awaitingSettlement && <small>Awaiting verified expiry settlement.</small>}
             </div>
             <button type="button" disabled={!position.market.fresh || position.awaitingSettlement || working}
               onClick={() => start(position.market, "CLOSE", position)}>Close lots</button>
           </div>)}
-          {portfolio.fills.length > 0 && <><h3>Recent virtual fills</h3><ul className={styles.fills}>
+          {section === "orders" && portfolio.fills.length > 0 && <><h3>Recent virtual fills</h3><ul className={styles.fills}>
             {portfolio.fills.map(fill => <li key={fill.id}>{fill.basketId && <strong>Basket {fill.basketId.slice(0, 8)} · </strong>}{actions[fill.action]} · {fill.symbol} · {fill.lots} lots · {money(fill.price)} · P&amp;L {money(fill.realizedPnl)}</li>)}
           </ul></>}
         </>}

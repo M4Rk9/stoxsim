@@ -67,7 +67,7 @@ test("virtual options show lots, stale futures, and reuse a request key on retry
     return reply(route, { id: "fill", symbol: contract.symbol, action: "OPEN_LONG", lots: 2, price: 81, realizedPnl: 0 });
   });
   await page.goto("/markets/derivatives");
-  await expect(page.getByRole("navigation", { name: "Derivatives sections" }).getByRole("link", { name: "Contracts" })).toHaveAttribute("href", "#derivative-market-heading");
+  await expect(page.getByRole("navigation", { name: "Derivatives sections" }).getByRole("button", { name: "Option chain" })).toHaveAttribute("aria-pressed", "true");
   await expect(page.getByRole("navigation", { name: "Main navigation" }).getByRole("link", { name: "Markets" })).toHaveAttribute("aria-current", "page");
   await expect(page.getByRole("button", { name: "Open short" })).toBeDisabled();
   await page.getByRole("searchbox", { name: "Find in loaded contracts" }).fill("99999");
@@ -96,7 +96,7 @@ test("virtual options show lots, stale futures, and reuse a request key on retry
   await testInfo.attach("fno-risk-review-mobile-synthetic", { body: await page.screenshot({ fullPage: true }), contentType: "image/png" });
   await page.setViewportSize({ width: 1440, height: 1000 });
   await expect(page.getByRole("navigation", { name: "Main navigation" }).getByRole("link", { name: "Derivatives", exact: true })).toHaveAttribute("aria-current", "page");
-  await page.getByRole("button", { name: "Advanced view" }).click();
+  await expect(page.getByRole("button", { name: "Advanced view" })).toHaveCount(0);
   await testInfo.attach("fno-risk-review-desktop-synthetic", { body: await page.screenshot({ fullPage: true }), contentType: "image/png" });
   await page.setViewportSize({ width: 390, height: 850 });
   await expect(page.getByRole("navigation", { name: "Main navigation" }).getByRole("link", { name: "Markets", exact: true })).toHaveAttribute("aria-current", "page");
@@ -106,6 +106,7 @@ test("virtual options show lots, stale futures, and reuse a request key on retry
   await expect(page.getByText("Buy to open filled for 2 lot(s) of NIFTY 27000 CE", { exact: false })).toBeVisible();
   expect(orderKeys).toHaveLength(2);
   expect(orderKeys[0]).toBe(orderKeys[1]);
+  await page.getByRole("button", { name: "Positions", exact: true }).click();
   await expect(page.getByRole("button", { name: "Close lots" })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await testInfo.attach("virtual-derivatives-markets", { body: await page.screenshot({ fullPage: true }), contentType: "image/png" });
@@ -155,6 +156,7 @@ test("basket review blocks execution until acknowledged and submits all legs in 
   await page.getByRole("button", {name: "Buy 27000 call"}).click();
   await page.getByRole("button", {name: "Add to strategy basket"}).click();
   await expect(page.getByRole("button", {name: "Review basket risk"})).toBeDisabled();
+  await page.getByRole("button", {name: "Option chain", exact: true}).click();
   await page.getByRole("button", {name: "Buy 27000 put"}).click();
   await page.getByRole("button", {name: "Add to strategy basket"}).click();
   const review = page.getByRole("button", {name: "Review basket risk"});

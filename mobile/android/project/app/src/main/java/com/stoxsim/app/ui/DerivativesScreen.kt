@@ -1,11 +1,15 @@
 package com.stoxsim.app.ui
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Path
@@ -13,108 +17,199 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.stoxsim.app.data.*
 import kotlinx.coroutines.delay
 import org.json.JSONObject
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable internal fun DerivativesScreen(d: DerivativesState, working: Boolean,
     market: (String, String, Int) -> Unit, ticket: (DerivativeLeg?) -> Unit,
     basket: (List<DerivativeLeg>) -> Unit, review: (Boolean) -> Unit, acknowledge: (Boolean) -> Unit,
-    submit: (Boolean) -> Unit, discard: () -> Unit) {
-    var advanced by rememberSaveable { mutableStateOf(false) }
+    submit: (Boolean) -> Unit, discard: () -> Unit, error: String? = null) {
+    var section by rememberSaveable { mutableStateOf("chain") }
     var query by rememberSaveable { mutableStateOf("") }
-    var kind by rememberSaveable { mutableStateOf("ALL") }
+    var kind by rememberSaveable { mutableStateOf("options") }
     var confirmDiscard by remember { mutableStateOf(false) }
+    var expiryMenu by remember { mutableStateOf(false) }
     val editable = !working && d.uncertain == null
-    Text("F&O practice", style = MaterialTheme.typography.headlineMedium)
-    Muted("NSE index contracts · Separate INR virtual wallet")
+    val portfolio = d.portfolio
+    Muted("NSE · Virtual trading")
     if (working) LinearProgressIndicator(Modifier.fillMaxWidth())
     if (d.enabled != true) {
         Panel { Text(if (d.enabled == false) "F&O practice is unavailable on this server." else "Loading F&O availability…") }
         return
     }
-    d.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-    Panel(title = "Discover contracts") {
-        ChoiceRow(listOf("beginner" to "Beginner", "advanced" to "Advanced"), if (advanced) "advanced" else "beginner") { advanced = it == "advanced" }
-        if (!advanced) Text("Calls gain expiry value above their strike; puts below it. Premium is per unit. A lot contains the contract’s stated units. Futures expose you to the full contract value.")
-        Text("Contract prices are not the index spot price. Spot, Greeks and open interest are unavailable here.")
+    d.error?.let { Message(it) }
+    Panel {
+        ValueRow("Available funds", money(portfolio?.decimal("cash"), "INR"))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Column { Muted("Realized P&L"); Text(money(portfolio?.decimal("realizedPnl"), "INR"), style = MaterialTheme.typography.titleMedium) }
+            Column(horizontalAlignment = Alignment.End) { Muted("Margin used"); Text(money(portfolio?.decimal("reservedMargin"), "INR"), style = MaterialTheme.typography.titleMedium) }
+        }
+    }
+    ChoiceRow(listOf("chain" to "Option chain", "positions" to "Positions", "orders" to "Orders", "pnl" to "P&L", "strategy" to "Strategies"), section) { section = it }
+    if (section == "chain") {
         ChoiceRow(listOf("NSE_INDEX|Nifty 50" to "Nifty 50", "NSE_INDEX|Nifty Bank" to "Nifty Bank"), d.underlying, editable) { market(it, "", 0) }
-        ChoiceRow(d.expiries.map { it to it }, d.expiry, editable) { market(d.underlying, it, 0) }
-        if (d.expiries.isEmpty()) Text("No supported expiries are available.")
-        OutlinedTextField(query, { query = it }, label = { Text("Find symbol or strike on this page") }, modifier = Modifier.fillMaxWidth())
-        ChoiceRow(listOf("ALL" to "All", "FUT" to "Futures", "CE" to "Calls", "PE" to "Puts"), kind) { kind = it }
-        val matches = d.chain.filter { val c = it.getJSONObject("contract"); (kind == "ALL" || c.text("kind") == kind) && (query.isBlank() || c.text("symbol").contains(query, true) || c.text("strike").contains(query)) }
-        if (matches.isEmpty()) Text("No matching contracts on this page.")
-        matches.forEach { quote ->
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+            Box {
+                OutlinedButton({ expiryMenu = true }, enabled = editable && d.expiries.isNotEmpty()) { Text("${expiryLabel(d.expiry)} ▾") }
+                DropdownMenu(expanded = expiryMenu, onDismissRequest = { expiryMenu = false }) {
+                    d.expiries.forEach { date -> DropdownMenuItem(text = { Text(expiryLabel(date)) }, onClick = { expiryMenu = false; market(d.underlying, date, 0) }) }
+                }
+            }
+            TextButton({ market(d.underlying, d.expiry, d.offset) }, enabled = !working) { Text("Refresh") }
+        }
+        ChoiceRow(listOf("options" to "Options", "futures" to "Futures"), kind) { kind = it }
+        OutlinedTextField(query, { query = it }, label = { Text("Search loaded strikes") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+        val matches = d.chain.filter { quote ->
             val c = quote.getJSONObject("contract")
-            HorizontalDivider()
-            ContractDetails(c, advanced)
-            ValueRow("Contract price / premium", money(quote.decimal("last"), "INR"))
-            Status(if (quote.optBoolean("fresh")) "Fresh quote" else "Stale or unavailable")
-            Muted("Quote ${time(quote.text("lastTradeAt"))}")
-            if (advanced) { ValueRow("Bid / ask", "${money(quote.decimal("bid"), "INR")} / ${money(quote.decimal("ask"), "INR")}"); ValueRow("Volume", number(quote.decimal("volume"))) }
-            OutlinedButton({ ticket(DerivativeLeg(c, "OPEN_LONG", 1)) }, enabled = editable && quote.optBoolean("fresh")) { Text("Open long ${c.text("symbol")}") }
-            if (c.text("kind") == "FUT") OutlinedButton({ ticket(DerivativeLeg(c, "OPEN_SHORT", 1)) }, enabled = editable && quote.optBoolean("fresh")) { Text("Open short ${c.text("symbol")}") }
+            (query.isBlank() || c.text("symbol").contains(query, true) || c.text("strike").contains(query))
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        val options = matches.filter { it.getJSONObject("contract").text("kind") in listOf("CE", "PE") }
+        if (kind == "options") {
+            Surface(shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.surface) {
+                Column {
+                    Row(Modifier.fillMaxWidth().padding(12.dp)) {
+                        Text("Call price", Modifier.weight(1f), style = MaterialTheme.typography.labelMedium)
+                        Text("Strike", Modifier.weight(1f), textAlign = TextAlign.Center, style = MaterialTheme.typography.labelMedium)
+                        Text("Put price", Modifier.weight(1f), textAlign = TextAlign.End, style = MaterialTheme.typography.labelMedium)
+                    }
+                    options.groupBy { it.getJSONObject("contract").decimal("strike") }.toSortedMap(compareBy { it }).forEach { (strike, quotes) ->
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            ChainPrice(quotes.find { it.getJSONObject("contract").text("kind") == "CE" }, editable, Modifier.weight(1f), ticket)
+                            Text(number(strike), Modifier.weight(1f).background(MaterialTheme.colorScheme.surfaceVariant).padding(vertical = 24.dp), textAlign = TextAlign.Center, style = MaterialTheme.typography.titleSmall)
+                            ChainPrice(quotes.find { it.getJSONObject("contract").text("kind") == "PE" }, editable, Modifier.weight(1f), ticket)
+                        }
+                    }
+                    if (options.isEmpty()) Text(if (working) "Loading option chain…" else "No options for this selection.", Modifier.padding(20.dp))
+                }
+            }
+        } else {
+            val futures = matches.filter { it.getJSONObject("contract").text("kind") == "FUT" }
+            if (futures.isEmpty()) Text("No futures for this selection.")
+            futures.forEach { quote ->
+                val c = quote.getJSONObject("contract")
+                Panel {
+                    ContractDetails(c, false)
+                    ValueRow("Price", money(quote.decimal("last"), "INR"))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button({ ticket(DerivativeLeg(c, "OPEN_LONG", 1)) }, enabled = editable && quote.optBoolean("fresh")) { Text("Buy") }
+                        OutlinedButton({ ticket(DerivativeLeg(c, "OPEN_SHORT", 1)) }, enabled = editable && quote.optBoolean("fresh")) { Text("Sell") }
+                    }
+                }
+            }
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             TextButton({ market(d.underlying, d.expiry, (d.offset - 25).coerceAtLeast(0)) }, enabled = editable && d.offset > 0) { Text("Previous strikes") }
-            TextButton({ market(d.underlying, d.expiry, d.offset + 25) }, enabled = editable && d.chain.isNotEmpty() && d.offset < 1000) { Text("More strikes") }
+            TextButton({ market(d.underlying, d.expiry, d.offset + 25) }, enabled = editable && d.chain.filter { it.getJSONObject("contract").decimal("strike") != null }.map { it.getJSONObject("contract").decimal("strike") }.distinct().size >= 25 && d.offset < 1000) { Text("More strikes") }
         }
-        Text("Source: Upstox. Filters apply to loaded contracts only; quotes refresh when requested.")
-        TextButton({ market(d.underlying, d.expiry, d.offset) }, enabled = !working) { Text("Refresh quotes and fills") }
+        Muted("Upstox · Premium per unit · Stale quotes cannot be traded")
+    }
+    if (section == "positions") {
+        Panel(title = "Positions") {
+            ValueRow("Portfolio equity", money(portfolio?.decimal("totalEquity"), "INR"))
+            if (portfolio == null) Text("Positions could not be loaded. Refresh to try again.")
+            else if (portfolio.objects("positions").isEmpty()) Text("Your open F&O positions will appear here.")
+            portfolio?.objects("positions")?.forEach { position ->
+                val quote = position.getJSONObject("market")
+                val c = quote.getJSONObject("contract")
+                HorizontalDivider()
+                ContractDetails(c, false)
+                Muted("${position.text("direction").lowercase()} · ${position.optInt("lots")} lots")
+                ValueRow("Average", money(position.decimal("averageEntry"), "INR"))
+                ValueRow("Market price", money(quote.decimal("last"), "INR"))
+                ValueRow("Unrealized P&L", money(position.decimal("unrealizedPnl"), "INR"))
+                if (position.optBoolean("awaitingSettlement")) Muted("Awaiting expiry settlement")
+                else OutlinedButton({ ticket(DerivativeLeg(c, "CLOSE", position.optInt("lots").coerceAtMost(100))) }, enabled = editable && quote.optBoolean("fresh")) { Text("Exit position") }
+            }
+        }
+    }
+    if (section == "orders") {
+        Panel(title = "Executed orders") {
+            if (portfolio == null) Text("Orders could not be loaded. Refresh to try again.")
+            else if (portfolio.objects("fills").isEmpty()) Text("Your executed virtual orders will appear here.")
+            portfolio?.objects("fills")?.forEach { fill ->
+                HorizontalDivider()
+                Text(fill.text("symbol"), style = MaterialTheme.typography.titleSmall)
+                Muted("${actionLabel(fill.text("action"))} · ${fill.optInt("lots")} lots · ${time(fill.text("filledAt"))}")
+                ValueRow("Fill price", money(fill.decimal("price"), "INR"))
+                ValueRow("Realized P&L", money(fill.decimal("realizedPnl"), "INR"))
+            }
+        }
+    }
+    if (section == "pnl") DerivativePnl(portfolio)
+    if (section == "strategy") {
+        Panel(title = "Strategy basket") {
+            if (d.basket.isEmpty()) Text("Select a contract in the option chain and add it to a strategy. Combine 2–4 legs with the same index and expiry.")
+            d.basket.forEachIndexed { i, leg ->
+                TextButton({ ticket(null) }, enabled = editable) { Text("Close ticket") }
+                ContractDetails(leg.contract, false)
+                Text(actionLabel(leg.action))
+                LotInput("Leg ${i + 1} lots", leg.lots, editable) { lots -> basket(d.basket.mapIndexed { j, l -> if (i == j) l.copy(lots = lots) else l }) }
+                TextButton({ basket(d.basket.filterIndexed { j, _ -> i != j }) }, enabled = editable) { Text("Remove leg ${i + 1}") }
+            }
+            Button({ review(true) }, enabled = editable && d.basket.size in 2..4 && d.basket.all { it.valid }) { Text("Review basket risk") }
+        }
+        if (d.basketReview) d.review?.let { DerivativeRiskReview(it, d.signature(true), true, !editable, acknowledge) { submit(false) } }
     }
     d.uncertain?.let {
         Panel(title = "Confirm your submission") {
-            Text("The result is not confirmed. Check recent fills. Retry sends the exact same reviewed request and cannot duplicate a completed fill. It may execute if the first request did not reach the server, using current quotes.")
+            Text("The result is unconfirmed. Check executed orders before retrying. A retry uses the same request to prevent duplicate fills.")
             Button({ submit(true) }, enabled = !working) { Text("Retry unchanged submission") }
-            TextButton({ confirmDiscard = true }, enabled = !working) { Text("I checked fills — discard pending draft") }
+            TextButton({ section = "orders" }) { Text("Check orders") }
+            TextButton({ confirmDiscard = true }, enabled = !working) { Text("Discard pending draft") }
         }
     }
     if (confirmDiscard) AlertDialog(onDismissRequest = { confirmDiscard = false }, title = { Text("Discard retry information?") },
-        text = { Text("This does not cancel an order. Check fills first. Starting a new order uses a new key and could add another position.") },
+        text = { Text("Check executed orders first. A new order could add another position.") },
         confirmButton = { TextButton({ confirmDiscard = false; discard() }) { Text("Discard draft") } },
         dismissButton = { TextButton({ confirmDiscard = false }) { Text("Keep draft") } })
-    d.ticket?.let { leg -> Panel(title = "Virtual order ticket") {
-        ContractDetails(leg.contract, true)
-        Text(actionLabel(leg.action))
-        LotInput("Order lots", leg.lots, editable) { ticket(leg.copy(lots = it)) }
-        Text("Quantity: ${leg.lots.toLong() * leg.contract.optInt("lotSize")} units")
-        Button({ review(false) }, enabled = editable && leg.valid) { Text("Review order risk") }
-        if (leg.action != "CLOSE") OutlinedButton({ basket(d.basket + leg) }, enabled = editable && leg.valid && d.basket.size < 4) { Text("Add to strategy basket") }
-        TextButton({ ticket(null) }, enabled = editable) { Text("Clear ticket") }
-    } }
-    Panel(title = "Strategy basket") {
-        Text("2–4 distinct opening legs, same index and expiry. Options are buy-only. Drafts survive rotation, but are discarded when the app process ends or you sign out.")
-        if (d.basket.isEmpty()) Text("Add contracts from an order ticket to examine their combined expiry outcome.")
-        d.basket.forEachIndexed { i, leg ->
-            ContractDetails(leg.contract, advanced)
-            Text(actionLabel(leg.action))
-            LotInput("Leg ${i + 1} lots", leg.lots, editable) { lots -> basket(d.basket.mapIndexed { j, l -> if (i == j) l.copy(lots = lots) else l }) }
-            TextButton({ basket(d.basket.filterIndexed { j, _ -> i != j }) }, enabled = editable) { Text("Remove leg ${i + 1}") }
+    d.ticket?.takeIf { d.uncertain == null }?.let { leg ->
+        ModalBottomSheet(onDismissRequest = { if (editable) ticket(null) }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+            Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 32.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                TextButton({ ticket(null) }, enabled = editable) { Text("Close ticket") }
+                ContractDetails(leg.contract, false)
+                Text(actionLabel(leg.action), style = MaterialTheme.typography.titleLarge)
+                val quote = d.chain.find { it.getJSONObject("contract").text("id") == leg.contract.text("id") }
+                    ?: portfolio?.objects("positions")?.map { it.getJSONObject("market") }?.find { it.getJSONObject("contract").text("id") == leg.contract.text("id") }
+                ValueRow("Market price", money(quote?.decimal("last"), "INR"))
+                ValueRow("Bid / ask", "${money(quote?.decimal("bid"), "INR")} / ${money(quote?.decimal("ask"), "INR")}")
+                Muted("Quote ${time(quote?.text("lastTradeAt").orEmpty())}")
+                ValueRow("Available funds", money(portfolio?.decimal("cash"), "INR"))
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    OutlinedButton({ ticket(leg.copy(lots = leg.lots - 1)) }, enabled = editable && leg.lots > 1, modifier = Modifier.semantics { contentDescription = "Decrease lots" }) { Text("−") }
+                    Column(Modifier.weight(1f)) { LotInput("Lots", leg.lots, editable) { ticket(leg.copy(lots = it)) } }
+                    OutlinedButton({ ticket(leg.copy(lots = leg.lots + 1)) }, enabled = editable && leg.lots < 100, modifier = Modifier.semantics { contentDescription = "Increase lots" }) { Text("+") }
+                }
+                Muted("${leg.lots.toLong() * leg.contract.optInt("lotSize")} units · Market order")
+                Button({ review(false) }, enabled = editable && leg.valid, modifier = Modifier.fillMaxWidth()) { Text("Review order") }
+                if (leg.action != "CLOSE") TextButton({ basket(d.basket + leg); ticket(null); section = "strategy" }, enabled = editable && leg.valid && d.basket.size < 4 && d.basket.none { it.contract.text("id") == leg.contract.text("id") } && d.basket.all { it.contract.text("underlyingKey") == leg.contract.text("underlyingKey") && it.contract.text("expiry") == leg.contract.text("expiry") }) { Text("Add to strategy") }
+                if (!d.basketReview) d.review?.let { DerivativeRiskReview(it, d.signature(false), false, !editable, acknowledge) { submit(false) } }
+                Message(error ?: d.error)
+
+            }
         }
-        Button({ review(true) }, enabled = editable && d.basket.size in 2..4 && d.basket.all { it.valid }) { Text("Review basket risk") }
     }
-    d.review?.let { r -> DerivativeRiskReview(r, d.signature(d.basketReview), d.basketReview, !editable, acknowledge) { submit(false) } }
-    Panel(title = "Virtual positions and wallet") {
-        val p = d.portfolio
-        ValueRow("Available cash", money(p?.decimal("cash"), "INR")); ValueRow("Reserved margin", money(p?.decimal("reservedMargin"), "INR"))
-        ValueRow("Realized P&L", money(p?.decimal("realizedPnl"), "INR")); ValueRow("Marked equity", money(p?.decimal("totalEquity"), "INR"))
-        if (p == null) Text("Wallet and position snapshot unavailable.")
-        else if (p.objects("positions").isEmpty()) Text("No open positions in the loaded snapshot.")
-        p?.objects("positions")?.forEach { position ->
-            val q = position.getJSONObject("market"); val c = q.getJSONObject("contract")
-            HorizontalDivider(); ContractDetails(c, advanced)
-            Text("${position.text("direction").lowercase()} · ${position.optInt("lots")} lots")
-            ValueRow("Average entry", money(position.decimal("averageEntry"), "INR")); ValueRow("Unrealized P&L", money(position.decimal("unrealizedPnl"), "INR"))
-            if (position.optBoolean("awaitingSettlement")) Text("Expiry settlement pending verified index-close data.")
-            else OutlinedButton({ ticket(DerivativeLeg(c, "CLOSE", position.optInt("lots").coerceAtMost(100))) }, enabled = editable && q.optBoolean("fresh")) { Text("Review close ${c.text("symbol")}") }
-        }
-        Text("Recent fills")
-        p?.objects("fills")?.forEach { fill ->
-            HorizontalDivider(); Text("${fill.text("symbol")} · ${actionLabel(fill.text("action"))} · ${fill.optInt("lots")} lots")
-            Text("${money(fill.decimal("price"), "INR")} · ${time(fill.text("filledAt"))}")
-            if (fill.text("basketId").isNotBlank()) Text("Basket ${fill.text("basketId").take(8)}")
+}
+
+private fun expiryLabel(value: String): String = runCatching {
+    LocalDate.parse(value).format(DateTimeFormatter.ofPattern("d MMM yyyy", Locale.ENGLISH))
+}.getOrDefault("Select expiry")
+
+@Composable private fun ChainPrice(quote: JSONObject?, enabled: Boolean, modifier: Modifier, ticket: (DerivativeLeg?) -> Unit) {
+    if (quote == null) { Text("—", modifier.padding(16.dp), textAlign = TextAlign.Center); return }
+    val contract = quote.getJSONObject("contract")
+    TextButton({ ticket(DerivativeLeg(contract, "OPEN_LONG", 1)) }, enabled = enabled && quote.optBoolean("fresh"),
+        modifier = modifier.heightIn(min = 64.dp).semantics { contentDescription = "Buy ${contract.text("symbol")}" }) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(money(quote.decimal("last"), "INR"), style = MaterialTheme.typography.titleSmall)
+            if (!quote.optBoolean("fresh")) Text("Stale", style = MaterialTheme.typography.labelSmall)
         }
     }
 }
@@ -126,7 +221,7 @@ private fun actionLabel(action: String) = when (action) { "OPEN_LONG" -> "Open l
     Text("${c.text("underlyingKey").substringAfter("|").ifBlank { "Index unavailable" }} · NSE · $kind")
     Text("Expiry ${c.text("expiry")} · Lot ${c.optInt("lotSize")}")
     if (c.decimal("strike") != null) Text("Strike ${number(c.decimal("strike"))}")
-    if (exact) Text("Exact contract: ${c.text("providerKey")}")
+
 }
 @Composable private fun LotInput(label: String, lots: Int, enabled: Boolean, change: (Int) -> Unit) {
     OutlinedTextField(if (lots == 0) "" else lots.toString(), { change(it.toIntOrNull() ?: 0) }, enabled = enabled,
@@ -188,4 +283,50 @@ private fun actionLabel(action: String) = when (action) { "OPEN_LONG" -> "Open l
     }
     Text("Payoff values · Calculated scenarios")
     points.forEach { ValueRow("Index ${number(it.decimal("underlying"))}", money(it.decimal("pnl"), "INR")) }
+}
+
+@Composable private fun DerivativePnl(portfolio: JSONObject?) {
+    var monthText by rememberSaveable { mutableStateOf(java.time.YearMonth.now(java.time.ZoneId.of("Asia/Kolkata")).toString()) }
+    var selectedDay by rememberSaveable { mutableStateOf("") }
+    val month = java.time.YearMonth.parse(monthText)
+    val fills = portfolio?.objects("fills").orEmpty()
+    val dated = fills.mapNotNull { fill ->
+        val day = runCatching { java.time.Instant.parse(fill.text("filledAt")).atZone(java.time.ZoneId.of("Asia/Kolkata")).toLocalDate() }.getOrNull()
+        day?.let { it to fill }
+    }.groupBy({ it.first }, { it.second })
+    val monthFills = dated.filterKeys { java.time.YearMonth.from(it) == month }.values.flatten()
+    Panel(title = "Realized P&L") {
+        ValueRow("All time", money(portfolio?.decimal("realizedPnl"), "INR"))
+        Muted("Calendar uses the recent executed orders returned by your account. Simulated charges ₹0.")
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+            TextButton({ monthText = month.minusMonths(1).toString(); selectedDay = "" }) { Text("Previous") }
+            Text(month.format(DateTimeFormatter.ofPattern("MMM yyyy", Locale.ENGLISH)), style = MaterialTheme.typography.titleSmall)
+            TextButton({ monthText = month.plusMonths(1).toString(); selectedDay = "" }) { Text("Next") }
+        }
+        ValueRow("Loaded month P&L", money(if (portfolio == null) null else monthFills.fold(java.math.BigDecimal.ZERO) { sum, fill -> sum + (fill.decimal("realizedPnl") ?: java.math.BigDecimal.ZERO) }, "INR"))
+        Row { listOf("M", "T", "W", "T", "F", "S", "S").forEach { Text(it, Modifier.weight(1f), textAlign = TextAlign.Center, style = MaterialTheme.typography.labelSmall) } }
+        val leading = month.atDay(1).dayOfWeek.value - 1
+        (0 until (leading + month.lengthOfMonth() + 6) / 7).forEach { week ->
+            Row(Modifier.fillMaxWidth()) {
+                (0..6).forEach { weekday ->
+                    val day = week * 7 + weekday - leading + 1
+                    if (day !in 1..month.lengthOfMonth()) Spacer(Modifier.weight(1f))
+                    else {
+                        val date = month.atDay(day)
+                        val daily = dated[date].orEmpty()
+                        val pnl = daily.fold(java.math.BigDecimal.ZERO) { sum, fill -> sum + (fill.decimal("realizedPnl") ?: java.math.BigDecimal.ZERO) }
+                        TextButton({ selectedDay = date.toString() }, enabled = daily.isNotEmpty(), modifier = Modifier.weight(1f), contentPadding = PaddingValues(0.dp),
+                            colors = ButtonDefaults.textButtonColors(containerColor = when { pnl.signum() > 0 -> MaterialTheme.colorScheme.primaryContainer; pnl.signum() < 0 -> MaterialTheme.colorScheme.errorContainer; else -> MaterialTheme.colorScheme.surface },
+                                contentColor = if (pnl.signum() < 0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary)) { Text(day.toString()) }
+                    }
+                }
+            }
+        }
+        if (selectedDay.isNotEmpty()) {
+            Text(expiryLabel(selectedDay), style = MaterialTheme.typography.titleMedium)
+            dated[LocalDate.parse(selectedDay)].orEmpty().forEach { fill -> ValueRow(fill.text("symbol"), money(fill.decimal("realizedPnl"), "INR")) }
+        }
+        if (portfolio == null) Text("P&L unavailable. Refresh to try again.")
+        else if (monthFills.isEmpty()) Text("No loaded orders for this month.")
+    }
 }

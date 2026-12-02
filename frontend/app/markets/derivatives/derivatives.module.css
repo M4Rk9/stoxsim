@@ -66,3 +66,9 @@
 .warning { border-color:var(--red); background:var(--red-soft); padding:12px; border-radius:var(--radius-sm); color:var(--ink)!important; }
 .shell :global(#derivative-market-heading),.shell :global(#derivative-positions-heading) { scroll-margin-top:16px; }
 @media(max-width:480px) { .controls label { width:100%; justify-content:space-between; } .controls select { max-width:100%; } .totals { grid-template-columns:repeat(2,minmax(0,1fr)); } .totals > div { padding:9px; } }
+
+.shell [hidden] { display:none; }
+.sectionNav button { background:transparent; color:var(--ink); border:0; border-bottom:3px solid transparent; border-radius:0; padding:12px 18px; font:inherit; cursor:pointer; }
+.sectionNav button[aria-pressed="true"] { color:var(--green); border-bottom-color:var(--green); font-weight:700; }
+.chain td { padding:14px 12px; }
+.chain thead { position:sticky; top:0; background:var(--paper); z-index:1; }
