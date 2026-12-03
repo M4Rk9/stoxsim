@@ -25,11 +25,17 @@ class DerivativeController {
     private final DerivativeCatalog catalog;
     private final DerivativeTradingService trading;
     private final DerivativeBasketService baskets;
+    private final DerivativeReports reports;
+    private final DerivativePendingOrders pending;
+    private final DerivativeMarketData marketData;
+    private final com.stoxsim.market.provider.upstox.UpstoxOptionAnalytics analytics;
 
-    DerivativeController(DerivativeCatalog catalog, DerivativeTradingService trading, DerivativeBasketService baskets) {
+    DerivativeController(DerivativeCatalog catalog, DerivativeTradingService trading, DerivativeBasketService baskets, DerivativeReports reports,
+        DerivativePendingOrders pending, DerivativeMarketData marketData, com.stoxsim.market.provider.upstox.UpstoxOptionAnalytics analytics) {
         this.catalog = catalog;
         this.trading = trading;
         this.baskets = baskets;
+        this.reports=reports; this.pending=pending; this.marketData=marketData; this.analytics=analytics;
     }
 
     @GetMapping("/capability")
@@ -87,6 +93,50 @@ class DerivativeController {
     DerivativeBasketService.BasketFill placeBasket(@AuthenticationPrincipal Jwt jwt, @Valid @RequestBody BasketOrderRequest body) {
         requireEnabled();
         return baskets.place(UUID.fromString(jwt.getSubject()), body.requestKey(), body.legs());
+    }
+
+    @GetMapping("/analytics")
+    Object analytics(@RequestParam String underlying, @RequestParam LocalDate expiry) {
+        requireUnderlying(underlying);
+        if (!catalog.expiries(underlying,trading.today()).contains(expiry)) throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Unsupported expiry.");
+        return analytics.get(underlying,expiry);
+    }
+
+    @GetMapping("/candles")
+    Object candles(@RequestParam UUID contractId, @RequestParam(defaultValue="false") boolean underlying, @RequestParam(defaultValue="5m") String interval) {
+        requireEnabled(); return marketData.history(contractId,underlying,interval);
+    }
+
+    @GetMapping("/history")
+    Object history(@AuthenticationPrincipal Jwt jwt, @RequestParam LocalDate from,@RequestParam LocalDate to,
+        @RequestParam(defaultValue="0") int page,@RequestParam(defaultValue="50") int size) {
+        requireEnabled(); return reports.history(UUID.fromString(jwt.getSubject()),from,to,page,size);
+    }
+    @GetMapping("/pnl")
+    Object pnl(@AuthenticationPrincipal Jwt jwt,@RequestParam LocalDate from,@RequestParam LocalDate to) {
+        requireEnabled(); return reports.report(UUID.fromString(jwt.getSubject()),from,to);
+    }
+    @GetMapping(value="/pnl.csv",produces="text/csv")
+    org.springframework.http.ResponseEntity<String> export(@AuthenticationPrincipal Jwt jwt,@RequestParam LocalDate from,@RequestParam LocalDate to) {
+        requireEnabled(); return org.springframework.http.ResponseEntity.ok().header("Content-Disposition","attachment; filename=stoxsim-fno-pnl.csv")
+            .body(reports.export(UUID.fromString(jwt.getSubject()),from,to));
+    }
+    record PendingRequest(@NotNull UUID contractId,@NotNull UUID requestKey,@NotNull Action action,
+        @Min(1) @Max(100) int lots,@NotNull String kind,@NotNull java.math.BigDecimal threshold) {}
+    record PendingChange(@Min(0) int version,@Min(1) @Max(100) int lots,@NotNull java.math.BigDecimal threshold) {}
+    @GetMapping("/pending")
+    Object pending(@AuthenticationPrincipal Jwt jwt) {requireEnabled();return pending.list(UUID.fromString(jwt.getSubject()));}
+    @PostMapping("/pending")
+    Object pending(@AuthenticationPrincipal Jwt jwt,@Valid @RequestBody PendingRequest body) {
+        requireEnabled();return pending.create(UUID.fromString(jwt.getSubject()),body.contractId(),body.requestKey(),body.action(),body.lots(),body.kind(),body.threshold());
+    }
+    @PatchMapping("/pending/{id}")
+    Object change(@AuthenticationPrincipal Jwt jwt,@PathVariable UUID id,@Valid @RequestBody PendingChange body) {
+        requireEnabled();return pending.change(UUID.fromString(jwt.getSubject()),id,body.version(),body.lots(),body.threshold(),false);
+    }
+    @DeleteMapping("/pending/{id}")
+    Object cancel(@AuthenticationPrincipal Jwt jwt,@PathVariable UUID id,@RequestParam int version) {
+        requireEnabled();return pending.change(UUID.fromString(jwt.getSubject()),id,version,1,java.math.BigDecimal.ONE,true);
     }
 
     private void requireUnderlying(String key) {

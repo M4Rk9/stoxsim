@@ -3,6 +3,9 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { authenticatedRequest } from "../../campus/client";
 import BasketWorkspace, { type BasketDraft } from "./BasketWorkspace";
+import MarketData from "./MarketData";
+import OrderManagement, { PendingTicket } from "./OrderManagement";
+import Reports from "./Reports";
 import styles from "./derivatives.module.css";
 
 type Kind = "FUT" | "CE" | "PE";
@@ -62,6 +65,7 @@ export default function DerivativesPage() {
   const [accepted, setAccepted] = useState(false);
   const [previewUntil, setPreviewUntil] = useState(0);
   const [now, setNow] = useState(0);
+  const [chart, setChart] = useState<Contract>();
   const [section, setSection] = useState("chain");
   const [search, setSearch] = useState("");
   const [kind, setKind] = useState("ALL");
@@ -74,6 +78,11 @@ export default function DerivativesPage() {
   const request = useRef<{ signature: string; key: string } | undefined>(undefined);
   const submitting = useRef(false);
   const underlying = `NSE_INDEX|${index}`;
+
+  useEffect(() => {
+    const timer = window.setInterval(() => { if (!document.hidden && !working) setRevision(n => n + 1); }, 15000);
+    return () => window.clearInterval(timer);
+  }, [working]);
 
   useEffect(() => {
     let active = true;
@@ -215,6 +224,8 @@ export default function DerivativesPage() {
         {[["chain", "Option chain"], ["positions", "Positions"], ["orders", "Orders"], ["strategy", "Strategies"]].map(([key, label]) =>
           <button key={key} type="button" aria-pressed={section === key} onClick={() => setSection(key)}>{label}</button>)}
       </nav>
+      {section === "chain" && <MarketData underlying={underlying} expiry={expiry} contractId={chart?.underlyingKey === underlying && chart?.expiry === expiry ? chart.id : undefined} providerKey={chart?.providerKey} />}
+      {section === "orders" && <><OrderManagement /><Reports /></>}
       <section hidden={section !== "chain"} className={`${styles.card} ${styles.chainCard}`} aria-labelledby="derivative-market-heading">
         <h2 id="derivative-market-heading">NSE index contracts</h2>
         <div className={styles.controls}>
@@ -241,7 +252,7 @@ export default function DerivativesPage() {
         {loading && <p role="status">Loading the contract chain…</p>}
         {!loading && !chain.length && !catalogError && <p role="status">No contracts are available for this selection.</p>}
         {visible.filter(market => market.contract.kind === "FUT").map(market => <div key={market.contract.id} className={styles.future}>
-          <div><strong>{market.contract.symbol}</strong><MarketQuote market={market} /></div>
+          <div><strong>{market.contract.symbol}</strong><MarketQuote market={market} /><button type="button" onClick={() => setChart(market.contract)}>Chart future</button></div>
           <div className={styles.controls}>
             <button type="button" disabled={!market.fresh || working} onClick={() => start(market, "OPEN_LONG")}>Open long</button>
             <button type="button" disabled={!market.fresh || working} onClick={() => start(market, "OPEN_SHORT")}>Open short</button>
@@ -251,9 +262,9 @@ export default function DerivativesPage() {
           <table aria-label="Index option chain" className={styles.chain}>
             <thead><tr><th scope="col">Call</th><th scope="col">Strike</th><th scope="col">Put</th></tr></thead>
             <tbody>{[...strikes].map(([strike, row]) => <tr key={strike}>
-              <td>{row.call && <><MarketQuote market={row.call} /><button type="button" disabled={!row.call.fresh || working} onClick={() => row.call && start(row.call, "OPEN_LONG")} aria-label={`Buy ${strike} call`}>Buy call</button></>}</td>
+              <td>{row.call && <><MarketQuote market={row.call} /><button type="button" onClick={() => setChart(row.call!.contract)}>Chart call</button><button type="button" disabled={!row.call.fresh || working} onClick={() => row.call && start(row.call, "OPEN_LONG")} aria-label={`Buy ${strike} call`}>Buy call</button></>}</td>
               <th scope="row">{strike.toLocaleString("en-IN")}</th>
-              <td>{row.put && <><MarketQuote market={row.put} /><button type="button" disabled={!row.put.fresh || working} onClick={() => row.put && start(row.put, "OPEN_LONG")} aria-label={`Buy ${strike} put`}>Buy put</button></>}</td>
+              <td>{row.put && <><MarketQuote market={row.put} /><button type="button" onClick={() => setChart(row.put!.contract)}>Chart put</button><button type="button" disabled={!row.put.fresh || working} onClick={() => row.put && start(row.put, "OPEN_LONG")} aria-label={`Buy ${strike} put`}>Buy put</button></>}</td>
             </tr>)}</tbody>
           </table>
         </div>}
@@ -307,13 +318,14 @@ export default function DerivativesPage() {
             onChange={event => setAccepted(event.target.checked)} /> I understand the risk and simplified simulation rules.</label>
           {!previewValid && <p role="status">This review has expired. Review risk and funds again before submitting.</p>}
         </section>}
+        <PendingTicket key={ticket.market.contract.id + ticket.action} contractId={ticket.market.contract.id} action={ticket.action} lots={Number(lots)} disabled={working} onBusy={setWorking} />
         {orderError && <p role="alert">{orderError}</p>}
       </form>}
       <div hidden={section !== "strategy"}><BasketWorkspace legs={basket} onChange={setBasket} disabled={working} onBusy={setWorking}
         onFilled={message => { setNotice(message); setTicket(undefined); setPreview(undefined); setRevision(value => value + 1); }} /></div>
       {notice && <p role="status">{notice}</p>}
 
-      <section hidden={section !== "positions" && section !== "orders"} className={`${styles.card} ${styles.wallet}`} aria-labelledby="derivative-positions-heading">
+      <section hidden={section !== "positions"} className={`${styles.card} ${styles.wallet}`} aria-labelledby="derivative-positions-heading">
         <h2 id="derivative-positions-heading">{section === "orders" ? "Executed orders" : "Positions and funds"}</h2>
         {portfolioError && <p role="alert">{portfolioError}</p>}
         {portfolio && <>

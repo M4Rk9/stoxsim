@@ -493,6 +493,29 @@ internal class AppViewModel(application: Application) : AndroidViewModel(applica
         updateDerivatives { it.copy(underlying = underlying, expiry = expiry, offset = offset, ticket = null, review = null) }
         loadDerivatives()
     }
+    suspend fun derivativeRefreshQuotes(owner: String) {
+        val current = mutable.value.derivatives
+        if (mutable.value.user?.id != owner || mutable.value.working || current.expiry.isBlank()) return
+        val chain = api.arrayData("derivatives/chain", mapOf("underlying" to current.underlying, "expiry" to current.expiry, "offset" to current.offset.toString()))
+        if (mutable.value.user?.id == owner && mutable.value.derivatives.underlying == current.underlying && mutable.value.derivatives.expiry == current.expiry && mutable.value.derivatives.offset == current.offset) {
+            updateDerivatives { it.copy(chain = chain) }
+        }
+    }
+    suspend fun derivativeRead(owner: String, path: String, params: Map<String, String> = emptyMap()): JSONObject {
+        check(mutable.value.user?.id == owner)
+        val result = api.objectData("derivatives/$path", params)
+        check(mutable.value.user?.id == owner)
+        return result
+    }
+    suspend fun derivativePending(owner: String): List<JSONObject> {
+        check(mutable.value.user?.id == owner)
+        val result = api.arrayData("derivatives/pending")
+        check(mutable.value.user?.id == owner)
+        return result
+    }
+    suspend fun derivativeWrite(owner: String, path: String, method: String, body: JSONObject): JSONObject =
+        api.mutate("derivatives/$path", method, body, expectedUserId = owner)
+
     fun derivativeTicket(leg: DerivativeLeg?) {
         if (mutable.value.working || mutable.value.derivatives.uncertain != null) return
         updateDerivatives { it.copy(ticket = leg, review = null) }

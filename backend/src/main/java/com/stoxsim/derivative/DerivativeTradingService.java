@@ -124,7 +124,7 @@ public class DerivativeTradingService {
         return record(user, prepared.contract(), requestKey, action, lots, prepared.price(), prepared.movement());
     }
 
-    private record Prepared(Contract contract, BigDecimal price, Movement movement, Instant quoteAt) {}
+    private record Prepared(Contract contract, BigDecimal price, Movement movement, Instant quoteAt, BigDecimal last, boolean buy) {}
     public record Preview(Contract contract, Action action, int lots, long quantity, BigDecimal price,
         BigDecimal requiredFunds, BigDecimal cashChange, BigDecimal cashAfter, BigDecimal realizedPnl,
         BigDecimal breakeven, BigDecimal maximumLoss, boolean unlimitedLoss, Instant quoteAt, Instant generatedAt) {}
@@ -155,6 +155,10 @@ public class DerivativeTradingService {
     }
 
     private Prepared prepare(UUID user, UUID contractId, Action action, int lots, BigDecimal cash, boolean lockContract) {
+        return prepare(user, contractId, action, lots, cash, lockContract, null, null);
+    }
+
+    private Prepared prepare(UUID user, UUID contractId, Action action, int lots, BigDecimal cash, boolean lockContract, String kind, BigDecimal threshold) {
         Contract contract = (lockContract ? catalog.active(contractId) : catalog.activeSnapshot(contractId))
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Contract is unavailable."));
         requireSession(contract);
@@ -173,8 +177,17 @@ public class DerivativeTradingService {
         BigDecimal price = buy ? quote.ask() : quote.bid();
         if (price == null) price = quote.lastPrice();
         price = price.divide(contract.tickSize(), 0, RoundingMode.HALF_UP).multiply(contract.tickSize());
+        if (kind != null && !DerivativePendingOrders.triggered(kind, buy, quote.lastPrice(), price, threshold)) return null;
         return new Prepared(contract, price, DerivativeBook.trade(contract, existing, action, lots, price, cash),
-            quote.exchangeTimestamp());
+            quote.exchangeTimestamp(), quote.lastPrice(), buy);
+    }
+
+    // Called inside the pending-order transaction after taking the same wallet lock as every other execution.
+    Fill executeConditional(UUID user, UUID contract, UUID request, Action action, int lots, String kind, BigDecimal threshold) {
+        Wallet wallet = lockWallet(user);
+        Prepared p = prepare(user, contract, action, lots, wallet.cash(), true, kind, threshold);
+        if (p == null) return null;
+        return record(user, p.contract(), request, action, lots, p.price(), p.movement());
     }
 
     void settle(UUID user, Contract contract, BigDecimal underlyingClose) {
@@ -187,6 +200,7 @@ public class DerivativeTradingService {
     }
 
     private Fill record(UUID user, Contract contract, UUID requestKey, Action action, int lots, BigDecimal price, Movement movement) {
+        db.update("UPDATE derivative_pending_order SET status='CANCELLED',version=version+1,updated_at=now() WHERE user_id=? AND contract_id=? AND action='CLOSE' AND status='PENDING'", user, contract.id());
         Position p = movement.position();
         if (p == null) db.update("DELETE FROM derivative_position WHERE user_id=? AND contract_id=?", user, contract.id());
         else db.update("""
@@ -213,15 +227,17 @@ public class DerivativeTradingService {
     }
 
     private void requireSession(Contract contract) {
+        if (!marketOpen() || contract.expiry().isBefore(today())) throw new TradingValidationException("The regular index derivatives session is closed or the contract has expired.");
+    }
+
+    boolean marketOpen() {
         var session = sessions.current(MarketExchange.NSE);
         // Start with regular index sessions. Keep nonstandard and unverified sessions closed for F&O.
         var local = clock.instant().atZone(INDIA_ZONE);
         boolean standardDay = local.getDayOfWeek().getValue() <= 5;
         boolean regularTime = !local.toLocalTime().isBefore(java.time.LocalTime.of(9, 15))
             && local.toLocalTime().isBefore(java.time.LocalTime.of(15, 30));
-        if (!standardDay || !regularTime || !session.executable() || contract.expiry().isBefore(local.toLocalDate())) {
-            throw new TradingValidationException("The regular index derivatives session is closed or the contract has expired.");
-        }
+        return standardDay && regularTime && session.executable();
     }
 
     LocalDate today() { return clock.instant().atZone(INDIA_ZONE).toLocalDate(); }
@@ -252,7 +268,7 @@ public class DerivativeTradingService {
             """, this::fill, user, basket);
     }
 
-    private Fill fill(ResultSet row, int ignored) throws SQLException {
+    Fill fill(ResultSet row, int ignored) throws SQLException {
         return new Fill(row.getObject("id", UUID.class), row.getObject("contract_id", UUID.class), row.getString("symbol"),
             Action.valueOf(row.getString("action")), row.getInt("lots"), row.getBigDecimal("price"), row.getBigDecimal("cash_change"),
             row.getBigDecimal("realized_pnl"), row.getTimestamp("filled_at").toInstant(), row.getObject("basket_id", UUID.class));

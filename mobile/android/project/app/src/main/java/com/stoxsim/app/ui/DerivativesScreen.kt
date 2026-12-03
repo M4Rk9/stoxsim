@@ -30,8 +30,9 @@ import java.util.Locale
 @Composable internal fun DerivativesScreen(d: DerivativesState, working: Boolean,
     market: (String, String, Int) -> Unit, ticket: (DerivativeLeg?) -> Unit,
     basket: (List<DerivativeLeg>) -> Unit, review: (Boolean) -> Unit, acknowledge: (Boolean) -> Unit,
-    submit: (Boolean) -> Unit, discard: () -> Unit, error: String? = null) {
+    submit: (Boolean) -> Unit, discard: () -> Unit, error: String? = null, model: com.stoxsim.app.AppViewModel? = null, owner: String = "") {
     var section by rememberSaveable { mutableStateOf("chain") }
+    var chartContract by remember { mutableStateOf<JSONObject?>(null) }
     var query by rememberSaveable { mutableStateOf("") }
     var kind by rememberSaveable { mutableStateOf("options") }
     var confirmDiscard by remember { mutableStateOf(false) }
@@ -64,6 +65,7 @@ import java.util.Locale
             }
             TextButton({ market(d.underlying, d.expiry, d.offset) }, enabled = !working) { Text("Refresh") }
         }
+        if (model != null) DerivativeMarketPanel(model, owner, d.underlying, d.expiry, chartContract?.takeIf { it.text("underlyingKey") == d.underlying && it.text("expiry") == d.expiry })
         ChoiceRow(listOf("options" to "Options", "futures" to "Futures"), kind) { kind = it }
         OutlinedTextField(query, { query = it }, label = { Text("Search loaded strikes") }, singleLine = true, modifier = Modifier.fillMaxWidth())
         val matches = d.chain.filter { quote ->
@@ -82,9 +84,9 @@ import java.util.Locale
                     options.groupBy { it.getJSONObject("contract").decimal("strike") }.toSortedMap(compareBy { it }).forEach { (strike, quotes) ->
                         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                            ChainPrice(quotes.find { it.getJSONObject("contract").text("kind") == "CE" }, editable, Modifier.weight(1f), ticket)
+                            ChainPrice(quotes.find { it.getJSONObject("contract").text("kind") == "CE" }, editable, Modifier.weight(1f), ticket) { chartContract = it }
                             Text(number(strike), Modifier.weight(1f).background(MaterialTheme.colorScheme.surfaceVariant).padding(vertical = 24.dp), textAlign = TextAlign.Center, style = MaterialTheme.typography.titleSmall)
-                            ChainPrice(quotes.find { it.getJSONObject("contract").text("kind") == "PE" }, editable, Modifier.weight(1f), ticket)
+                            ChainPrice(quotes.find { it.getJSONObject("contract").text("kind") == "PE" }, editable, Modifier.weight(1f), ticket) { chartContract = it }
                         }
                     }
                     if (options.isEmpty()) Text(if (working) "Loading option chain…" else "No options for this selection.", Modifier.padding(20.dp))
@@ -98,6 +100,7 @@ import java.util.Locale
                 Panel {
                     ContractDetails(c, false)
                     ValueRow("Price", money(quote.decimal("last"), "INR"))
+                    TextButton({ chartContract = c }) { Text("Chart") }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Button({ ticket(DerivativeLeg(c, "OPEN_LONG", 1)) }, enabled = editable && quote.optBoolean("fresh")) { Text("Buy") }
                         OutlinedButton({ ticket(DerivativeLeg(c, "OPEN_SHORT", 1)) }, enabled = editable && quote.optBoolean("fresh")) { Text("Sell") }
@@ -130,7 +133,8 @@ import java.util.Locale
             }
         }
     }
-    if (section == "orders") {
+    if (section == "orders" && model != null) DerivativePendingPanel(model, owner)
+    if (section == "orders" && model == null) {
         Panel(title = "Executed orders") {
             if (portfolio == null) Text("Orders could not be loaded. Refresh to try again.")
             else if (portfolio.objects("fills").isEmpty()) Text("Your executed virtual orders will appear here.")
@@ -143,7 +147,8 @@ import java.util.Locale
             }
         }
     }
-    if (section == "pnl") DerivativePnl(portfolio)
+    if (section in listOf("orders", "pnl") && model != null) DerivativeReportPanel(model, owner)
+    if (section == "pnl" && model == null) DerivativePnl(portfolio)
     if (section == "strategy") {
         Panel(title = "Strategy basket") {
             if (d.basket.isEmpty()) Text("Select a contract in the option chain and add it to a strategy. Combine 2–4 legs with the same index and expiry.")
@@ -191,6 +196,7 @@ import java.util.Locale
                 Button({ review(false) }, enabled = editable && leg.valid, modifier = Modifier.fillMaxWidth()) { Text("Review order") }
                 if (leg.action != "CLOSE") TextButton({ basket(d.basket + leg); ticket(null); section = "strategy" }, enabled = editable && leg.valid && d.basket.size < 4 && d.basket.none { it.contract.text("id") == leg.contract.text("id") } && d.basket.all { it.contract.text("underlyingKey") == leg.contract.text("underlyingKey") && it.contract.text("expiry") == leg.contract.text("expiry") }) { Text("Add to strategy") }
                 if (!d.basketReview) d.review?.let { DerivativeRiskReview(it, d.signature(false), false, !editable, acknowledge) { submit(false) } }
+                if (model != null) DerivativePendingTicket(model, owner, leg, !editable)
                 Message(error ?: d.error)
 
             }
@@ -202,15 +208,18 @@ private fun expiryLabel(value: String): String = runCatching {
     LocalDate.parse(value).format(DateTimeFormatter.ofPattern("d MMM yyyy", Locale.ENGLISH))
 }.getOrDefault("Select expiry")
 
-@Composable private fun ChainPrice(quote: JSONObject?, enabled: Boolean, modifier: Modifier, ticket: (DerivativeLeg?) -> Unit) {
+@Composable private fun ChainPrice(quote: JSONObject?, enabled: Boolean, modifier: Modifier, ticket: (DerivativeLeg?) -> Unit, chart: (JSONObject) -> Unit) {
     if (quote == null) { Text("—", modifier.padding(16.dp), textAlign = TextAlign.Center); return }
     val contract = quote.getJSONObject("contract")
+    Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
     TextButton({ ticket(DerivativeLeg(contract, "OPEN_LONG", 1)) }, enabled = enabled && quote.optBoolean("fresh"),
-        modifier = modifier.heightIn(min = 64.dp).semantics { contentDescription = "Buy ${contract.text("symbol")}" }) {
+        modifier = Modifier.fillMaxWidth().heightIn(min = 64.dp).semantics { contentDescription = "Buy ${contract.text("symbol")}" }) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Text(money(quote.decimal("last"), "INR"), style = MaterialTheme.typography.titleSmall)
             if (!quote.optBoolean("fresh")) Text("Stale", style = MaterialTheme.typography.labelSmall)
         }
+    }
+    TextButton({ chart(contract) }) { Text("Chart", style = MaterialTheme.typography.labelSmall) }
     }
 }
 
