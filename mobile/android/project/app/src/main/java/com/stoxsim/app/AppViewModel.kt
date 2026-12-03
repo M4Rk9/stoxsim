@@ -760,6 +760,11 @@ internal class AppViewModel(application: Application) : AndroidViewModel(applica
         }
     }
 
+    suspend fun reportFinwizAnswer(owner: String, receipt: String, answer: String, reason: String) {
+        api.mutate("finwiz/reports", body = JSONObject()
+            .put("receipt", receipt).put("answer", answer).put("reason", reason), expectedUserId = owner)
+    }
+
     fun stopFinwiz() { finwizJob?.cancel() }
 
     private suspend fun submitFinwizQuestion(question: String) {
@@ -783,7 +788,7 @@ internal class AppViewModel(application: Application) : AndroidViewModel(applica
                     val url = source.text("url")
                     val title = source.text("title")
                     if (title.isNotBlank() && safeFinwizReference(url)) FinwizReference(title, url) else null
-                }, result.optJSONObject("aiAllowance")?.let { FinwizAllowance(it.optInt("dailyLimit"), it.optInt("remaining")) })
+                }, result.optJSONObject("aiAllowance")?.let { FinwizAllowance(it.optInt("dailyLimit"), it.optInt("remaining")) }, result.text("reportReceipt"))
             mutable.update { it.copy(chats = it.chats.map { item -> if (item.id == chat.id) item.copy(messages = messages + answer) else item }) }
             read("journey", "onboarding/journey")
         } catch (cancelled: CancellationException) {

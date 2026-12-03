@@ -12,6 +12,7 @@ import org.springframework.web.bind.annotation.*;
 import com.stoxsim.finwiz.api.FinwizRequest;
 import com.stoxsim.finwiz.api.FinwizResponse;
 import com.stoxsim.finwiz.service.FinwizService;
+import com.stoxsim.finwiz.service.FinwizAnswerReports;
 import com.stoxsim.onboarding.service.GuidedJourneyService;
 import com.stoxsim.reflection.service.ReflectionService;
 
@@ -21,7 +22,9 @@ public class ReflectionController {
     private final ReflectionService reflections;
     private final FinwizService finwiz;
     private final GuidedJourneyService journey;
-    public ReflectionController(ReflectionService reflections, FinwizService finwiz, GuidedJourneyService journey) {
+    private final FinwizAnswerReports reports;
+    public ReflectionController(ReflectionService reflections, FinwizService finwiz, GuidedJourneyService journey, FinwizAnswerReports reports) {
+        this.reports = reports;
         this.reflections = reflections; this.finwiz = finwiz; this.journey = journey;
     }
     @GetMapping public List<ReflectionResponse> list(@AuthenticationPrincipal Jwt jwt) { return reflections.list(user(jwt)); }
@@ -57,7 +60,7 @@ public class ReflectionController {
             + "\nSubsequent reflection: " + excerpt(reflection.reflection());
         var result = finwiz.ask(user(jwt), new FinwizRequest(question, FinwizRequest.Topic.PORTFOLIO_EDUCATION, null, null, null, null));
         journey.record(user(jwt), GuidedJourneyService.Event.FINWIZ);
-        return result;
+        return reports.attachReceipt(user(jwt), result);
     }
     private static String excerpt(String text) {
         int end = Math.min(300, text.length());

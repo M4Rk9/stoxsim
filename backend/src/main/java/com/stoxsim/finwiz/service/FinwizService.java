@@ -209,7 +209,7 @@ public class FinwizService {
     private FinwizResponse response(String answer, String provider, String model, boolean grounded, Instant asOf,
         List<String> suggestions, FinwizDepth depth, String kind, String reference, List<FinwizResponse.Source> sources) {
         return new FinwizResponse(depth.bound(answer), provider, model, grounded, Instant.now(), asOf,
-            suggestions.stream().limit(depth.suggestions).toList(), DISCLAIMER, depth.name(), kind, reference, sources, null);
+            suggestions.stream().limit(depth.suggestions).toList(), DISCLAIMER, depth.name(), kind, reference, sources, null, null);
     }
 
     private List<String> suggestions(FinwizRequest.Topic topic) {

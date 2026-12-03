@@ -5,6 +5,7 @@ import Brand from "../components/Brand";
 
 import { FormEvent, KeyboardEvent, useEffect, useMemo, useRef, useState } from "react";
 import FinwizAnswer from "./FinwizAnswer";
+import ReportAnswer from "./ReportAnswer";
 import { Topic, topics } from "./FinwizReactor";
 import styles from "./finwiz.module.css";
 
@@ -33,6 +34,7 @@ interface FinwizResponse {
   disclaimer: string;
   finwizTier?: string;
   answerKind?: string;
+  reportReceipt?: string | null;
   aiAllowance?: { dailyLimit: number; remaining: number };
   learningReference?: string;
   sources?: { title: string; url: string; revision: number; reviewedOn: string }[];
@@ -301,6 +303,7 @@ export default function FinwizPage() {
             <p role="status">This is an availability notice or a saved general lesson, not an AI answer to your question.</p>
           )}
           <FinwizAnswer answer={turn.answer.answer} />
+          <ReportAnswer key={turn.answer.reportReceipt} receipt={turn.answer.reportReceipt} answer={turn.answer.answer} />
           {turn.answer.dataAsOf && Number.isFinite(Date.parse(turn.answer.dataAsOf)) && (
             <p className={styles.disclaimer}>Data as of <time dateTime={turn.answer.dataAsOf}>{new Date(turn.answer.dataAsOf).toLocaleString()}</time></p>
           )}
