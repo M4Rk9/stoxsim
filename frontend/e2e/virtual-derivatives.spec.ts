@@ -45,6 +45,11 @@ test("virtual options show lots, stale futures, and reuse a request key on retry
     const path = new URL(route.request().url()).pathname;
     if (route.request().method() === "OPTIONS") return reply(route, {});
     if (path.endsWith("/capability")) return reply(route, { enabled: true });
+    if (path.endsWith("/analytics")) return reply(route, { spot: 27000, retrievedAt: option.lastTradeAt, contracts: {} });
+    if (path.endsWith("/pending")) return reply(route, []);
+    if (path.endsWith("/history")) return reply(route, {items: [], total: 0, page: 0, size: 50});
+    if (path.endsWith("/pnl")) return reply(route, {realizedPnl: 0, days: []});
+    if (path.endsWith("/candles")) return reply(route, {candles: [], interval: "5m", provider: "Upstox"});
     if (path.endsWith("/expiries")) return reply(route, [expiry]);
     if (path.endsWith("/chain")) return reply(route, [future, option]);
     if (path.endsWith("/portfolio")) return reply(route, {
@@ -67,7 +72,7 @@ test("virtual options show lots, stale futures, and reuse a request key on retry
     return reply(route, { id: "fill", symbol: contract.symbol, action: "OPEN_LONG", lots: 2, price: 81, realizedPnl: 0 });
   });
   await page.goto("/markets/derivatives");
-  await expect(page.getByRole("navigation", { name: "Derivatives sections" }).getByRole("link", { name: "Contracts" })).toHaveAttribute("href", "#derivative-market-heading");
+  await expect(page.getByRole("navigation", { name: "Derivatives sections" }).getByRole("button", { name: "Option chain" })).toHaveAttribute("aria-pressed", "true");
   await expect(page.getByRole("navigation", { name: "Main navigation" }).getByRole("link", { name: "Markets" })).toHaveAttribute("aria-current", "page");
   await expect(page.getByRole("button", { name: "Open short" })).toBeDisabled();
   await page.getByRole("searchbox", { name: "Find in loaded contracts" }).fill("99999");
@@ -96,7 +101,7 @@ test("virtual options show lots, stale futures, and reuse a request key on retry
   await testInfo.attach("fno-risk-review-mobile-synthetic", { body: await page.screenshot({ fullPage: true }), contentType: "image/png" });
   await page.setViewportSize({ width: 1440, height: 1000 });
   await expect(page.getByRole("navigation", { name: "Main navigation" }).getByRole("link", { name: "Derivatives", exact: true })).toHaveAttribute("aria-current", "page");
-  await page.getByRole("button", { name: "Advanced view" }).click();
+  await expect(page.getByRole("button", { name: "Advanced view" })).toHaveCount(0);
   await testInfo.attach("fno-risk-review-desktop-synthetic", { body: await page.screenshot({ fullPage: true }), contentType: "image/png" });
   await page.setViewportSize({ width: 390, height: 850 });
   await expect(page.getByRole("navigation", { name: "Main navigation" }).getByRole("link", { name: "Markets", exact: true })).toHaveAttribute("aria-current", "page");
@@ -106,6 +111,7 @@ test("virtual options show lots, stale futures, and reuse a request key on retry
   await expect(page.getByText("Buy to open filled for 2 lot(s) of NIFTY 27000 CE", { exact: false })).toBeVisible();
   expect(orderKeys).toHaveLength(2);
   expect(orderKeys[0]).toBe(orderKeys[1]);
+  await page.getByRole("button", { name: "Positions", exact: true }).click();
   await expect(page.getByRole("button", { name: "Close lots" })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await testInfo.attach("virtual-derivatives-markets", { body: await page.screenshot({ fullPage: true }), contentType: "image/png" });
@@ -124,6 +130,11 @@ test("basket review blocks execution until acknowledged and submits all legs in 
     const path = new URL(route.request().url()).pathname;
     if (route.request().method() === "OPTIONS") return reply(route, {});
     if (path.endsWith("/capability")) return reply(route, { enabled: true });
+    if (path.endsWith("/analytics")) return reply(route, { spot: 27000, retrievedAt: option.lastTradeAt, contracts: {} });
+    if (path.endsWith("/pending")) return reply(route, []);
+    if (path.endsWith("/history")) return reply(route, {items: [], total: 0, page: 0, size: 50});
+    if (path.endsWith("/pnl")) return reply(route, {realizedPnl: 0, days: []});
+    if (path.endsWith("/candles")) return reply(route, {candles: [], interval: "5m", provider: "Upstox"});
     if (path.endsWith("/expiries")) return reply(route, [expiry]);
     if (path.endsWith("/chain")) return reply(route, [option, put]);
     if (path.endsWith("/portfolio")) return reply(route, { cash: 500000, reservedMargin: 0, realizedPnl: 0, totalEquity: 500000, positions: [], fills: [] });
@@ -155,6 +166,7 @@ test("basket review blocks execution until acknowledged and submits all legs in 
   await page.getByRole("button", {name: "Buy 27000 call"}).click();
   await page.getByRole("button", {name: "Add to strategy basket"}).click();
   await expect(page.getByRole("button", {name: "Review basket risk"})).toBeDisabled();
+  await page.getByRole("button", {name: "Option chain", exact: true}).click();
   await page.getByRole("button", {name: "Buy 27000 put"}).click();
   await page.getByRole("button", {name: "Add to strategy basket"}).click();
   const review = page.getByRole("button", {name: "Review basket risk"});
@@ -188,4 +200,62 @@ test("basket review blocks execution until acknowledged and submits all legs in 
   expect(reviews).toBe(2);
   expect(singleOrders).toBe(0);
   await expect(page.getByRole("spinbutton", {name: "Leg 1 lots"})).toHaveCount(0);
+});
+
+test("charts, conditional order edits and full date-range reports are connected", async ({ page }) => {
+  await signedIn(page);
+  let pending: Record<string, unknown>[] = [];
+  let changes = 0;
+  await page.route("**/api/v1/derivatives/**", async route => {
+    const request = route.request();
+    const url = new URL(request.url());
+    const path = url.pathname;
+    if (request.method() === "OPTIONS") return reply(route, {});
+    if (path.endsWith("/capability")) return reply(route, { enabled: true });
+    if (path.endsWith("/expiries")) return reply(route, [expiry]);
+    if (path.endsWith("/chain")) return reply(route, [option]);
+    if (path.endsWith("/portfolio")) return reply(route, { cash: 500000, reservedMargin: 0, realizedPnl: 1000, totalEquity: 500000, positions: [], fills: [] });
+    if (path.endsWith("/analytics")) return reply(route, { spot: 27001, retrievedAt: option.lastTradeAt, contracts: { [contract.providerKey]: { openInterest: 12345, delta: 0.5 } } });
+    if (path.endsWith("/candles")) return reply(route, { candles: [{ timestamp: "2026-11-06T05:30:00Z", open: 70, high: 90, low: 60, close: 80, volume: 100 }], interval: "5m", provider: "Upstox" });
+    if (path.endsWith("/pnl")) return reply(route, { realizedPnl: 19500, days: [{ date: "2026-11-06", realizedPnl: 19500, fills: 60 }] });
+    if (path.endsWith("/history")) return reply(route, { items: [], total: 60, page: Number(url.searchParams.get("page")), size: 50 });
+    if (path.endsWith("/pending") && request.method() === "GET") return reply(route, pending);
+    if (path.endsWith("/pending") && request.method() === "POST") {
+      const body = request.postDataJSON();
+      expect(body).toMatchObject({ contractId: contract.id, action: "OPEN_LONG", lots: 1, kind: "LIMIT", threshold: 75 });
+      pending = [{ ...body, id: "pending-one", symbol: contract.symbol, status: "PENDING", version: 0 }];
+      return reply(route, pending[0]);
+    }
+    if (path.endsWith("/pending/pending-one")) {
+      changes++;
+      if (request.method() === "PATCH") pending = [{ ...pending[0], ...request.postDataJSON(), version: 1 }];
+      else pending = [{ ...pending[0], status: "CANCELLED", version: 2 }];
+      return reply(route, pending[0]);
+    }
+    return reply(route, {}, 404);
+  });
+  await page.goto("/markets/derivatives");
+  await page.getByRole("button", { name: "Chart call" }).click();
+  await page.getByRole("button", { name: "Candlestick", exact: true }).click();
+  await expect(page.getByText("Open interest", { exact: true })).toBeVisible();
+  await page.getByRole("combobox", { name: "Chart interval" }).selectOption("15m");
+  await page.getByRole("button", { name: "Buy 27000 call" }).click();
+  await page.getByRole("spinbutton", { name: "Trigger / limit price" }).fill("75");
+  await expect(page.getByRole("button", { name: "Place pending order" })).toBeDisabled();
+  await page.getByRole("checkbox", { name: "I reviewed the order and execution conditions." }).check();
+  await page.getByRole("button", { name: "Place pending order" }).click();
+  await expect(page.getByText("Pending order accepted. View it in Orders.")).toBeVisible();
+  await page.getByRole("button", { name: "Orders", exact: true }).click();
+  await page.getByRole("button", { name: "Modify", exact: true }).click();
+  await page.getByRole("spinbutton", { name: "New price" }).fill("76");
+  await page.getByRole("button", { name: "Save order changes" }).click();
+  await page.getByRole("button", { name: "Cancel order" }).click();
+  await expect(page.getByText(/CANCELLED/)).toBeVisible();
+  expect(changes).toBe(2);
+  await expect(page.getByText("Realized P&L ₹19,500", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Next page", exact: true }).click();
+  await expect(page.getByText("Page 2 · 60 fills", { exact: true })).toBeVisible();
+  const download = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Export daily P&L CSV" }).click();
+  expect((await download).suggestedFilename()).toMatch(/stoxsim-fno-.*\.csv/);
 });

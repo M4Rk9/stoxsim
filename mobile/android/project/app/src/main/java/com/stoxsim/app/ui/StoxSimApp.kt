@@ -108,7 +108,7 @@ import com.stoxsim.app.R
                 "Learner profile" -> LearnerProfileScreen(state, model::saveLearnerProfile)
                 "Notifications" -> NotificationsScreen(state, model::notificationRead, model::notificationsReadAll, model::notificationPreference)
                 "Reflections" -> ReflectionsScreen(state, model::saveReflection, model::deleteReflection, model::linkStrategyOrder, model::reflectionAssistance, { model.clearData("reflectionAssistance") })
-                "F&O" -> DerivativesScreen(state.derivatives, state.working, model::derivativeMarket, model::derivativeTicket, model::derivativeBasket, model::derivativeReview, model::derivativeAcknowledge, model::derivativeSubmit, model::derivativeDiscardUncertain)
+                "F&O" -> DerivativesScreen(state.derivatives, state.working, model::derivativeMarket, model::derivativeTicket, model::derivativeBasket, model::derivativeReview, model::derivativeAcknowledge, model::derivativeSubmit, model::derivativeDiscardUncertain, state.error, model, state.user!!.id)
                 "Markets" -> MarketsScreen(state, model)
                 "Stock" -> StockScreen(state, model)
                 "Watchlist" -> WatchlistScreen(state, model)

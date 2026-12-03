@@ -64,10 +64,31 @@ class DerivativesScreenTest {
             DerivativesScreen(d, false, { _, _, _ -> }, {}, {}, {}, {}, {}, {})
             CompanyNews(JSONObject("""{"status":"AVAILABLE","provider":"Synthetic fixture","checkedAt":"2026-11-20T05:30:00Z","articles":[{"headline":"Example company publishes results","source":"example.test","url":"https://example.test/news","publishedAt":"2026-11-20T04:00:00Z"}]}"""), null, false)
         } } }
-        compose.onNodeWithText("Open long EXAMPLE CALL").performScrollTo().assertIsNotEnabled()
+        compose.onNodeWithContentDescription("Buy EXAMPLE CALL").performScrollTo().assertIsNotEnabled()
         save("android-fno-discovery.png")
         compose.onNodeWithText("Read original article ↗").performScrollTo()
         save("android-company-news.png")
+    }
+    @Test fun pairedChainOpensTicketAndNavigatesToOrders() {
+        val c = preview().getJSONArray("legs").getJSONObject(0).getJSONObject("contract")
+        val put = JSONObject(c.toString()).put("id", "put").put("kind", "PE").put("symbol", "EXAMPLE PUT")
+        val chain = listOf(c, put).map { JSONObject().put("contract", it).put("last", 80).put("fresh", true) }
+        compose.setContent {
+            var d by remember { mutableStateOf(DerivativesState(enabled = true, chain = chain, portfolio = JSONObject("{\"cash\":500000,\"positions\":[],\"fills\":[]}"))) }
+            StoxSimTheme { Column(Modifier.verticalScroll(rememberScrollState())) {
+                DerivativesScreen(d, false, { _, _, _ -> }, { d = d.copy(ticket = it) }, {}, {}, {}, {}, {})
+            } }
+        }
+        compose.onNodeWithText("Beginner").assertDoesNotExist()
+        compose.onNodeWithText("Call price").assertExists()
+        compose.onNodeWithText("Put price").assertExists()
+        compose.onNodeWithContentDescription("Buy EXAMPLE CALL").performScrollTo().performClick()
+        compose.onNodeWithText("Lots", substring = false).assertExists()
+        compose.onNodeWithContentDescription("Increase lots").performClick()
+        compose.onNodeWithText("130 units · Market order").assertExists()
+        compose.onNodeWithText("Close ticket").performScrollTo().performClick()
+        compose.onNodeWithText("Orders", substring = false).performScrollTo().performClick()
+        compose.onNodeWithText("Your executed virtual orders will appear here.").assertExists()
     }
     @Test fun captureLightPayoff() = capture(false)
     @Test fun captureDarkPayoff() = capture(true)

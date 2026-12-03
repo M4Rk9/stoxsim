@@ -39,14 +39,18 @@ private val Dark = darkColorScheme(
     outline = Color(0xFFA4B8AF), outlineVariant = Color(0xFF2C473B),
     error = Color(0xFFFF758B), errorContainer = Color(0xFF331F1F), onErrorContainer = Color(0xFFFFAAAA)
 )
-private val DisplayFont = FontFamily(Font(R.font.plus_jakarta_sans))
+private val DisplayFont = FontFamily(Font(R.font.inter))
 private val InterfaceFont = FontFamily(Font(R.font.inter))
-internal val FinancialFont = FontFamily(Font(R.font.jetbrains_mono))
+internal val FinancialFont = InterfaceFont
 private val Type = Typography(
     headlineLarge = TextStyle(fontFamily = DisplayFont, fontWeight = FontWeight.Bold, fontSize = 32.sp, lineHeight = 38.sp, letterSpacing = (-1).sp),
     headlineMedium = TextStyle(fontFamily = DisplayFont, fontWeight = FontWeight.Bold, fontSize = 26.sp, lineHeight = 32.sp, letterSpacing = (-0.7).sp),
     headlineSmall = TextStyle(fontFamily = DisplayFont, fontWeight = FontWeight.Bold, fontSize = 22.sp, lineHeight = 28.sp, letterSpacing = (-0.4).sp),
     titleLarge = TextStyle(fontFamily = DisplayFont, fontWeight = FontWeight.SemiBold, fontSize = 20.sp, lineHeight = 26.sp, letterSpacing = (-0.3).sp),
+    titleSmall = TextStyle(fontFamily = InterfaceFont, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, lineHeight = 20.sp),
+    displayLarge = TextStyle(fontFamily = DisplayFont, fontWeight = FontWeight.Bold, fontSize = 57.sp),
+    displayMedium = TextStyle(fontFamily = DisplayFont, fontWeight = FontWeight.Bold, fontSize = 45.sp),
+    displaySmall = TextStyle(fontFamily = DisplayFont, fontWeight = FontWeight.Bold, fontSize = 36.sp),
     titleMedium = TextStyle(fontFamily = DisplayFont, fontWeight = FontWeight.SemiBold, fontSize = 16.sp, lineHeight = 23.sp),
     bodyLarge = TextStyle(fontFamily = InterfaceFont, fontSize = 16.sp, lineHeight = 24.sp),
     bodyMedium = TextStyle(fontFamily = InterfaceFont, fontSize = 14.sp, lineHeight = 21.sp),

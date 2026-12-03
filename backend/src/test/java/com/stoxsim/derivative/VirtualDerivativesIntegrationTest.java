@@ -1,6 +1,7 @@
 package com.stoxsim.derivative;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
@@ -52,6 +53,7 @@ import com.stoxsim.market.provider.upstox.UpstoxHistoricalCandleClient;
 @Testcontainers
 @SpringBootTest(properties = {
     "stoxsim.trading.index-derivatives-enabled=true",
+    "stoxsim.trading.derivative-order-poll-ms=3600000",
     "stoxsim.market-data.upstox.public-serving-enabled=false",
     "stoxsim.market-data.alpaca.public-serving-enabled=false",
     "stoxsim.portfolio.history.enabled=false"
@@ -68,6 +70,8 @@ class VirtualDerivativesIntegrationTest {
     @Autowired DerivativeExpiryJob expiryJob;
     @Autowired TestClock clock;
     @Autowired DerivativeBasketService baskets;
+    @Autowired DerivativePendingOrders pending;
+    @Autowired DerivativeReports reports;
     @Autowired com.stoxsim.auth.service.AccountLifecycleService lifecycle;
     @MockitoBean UpstoxDerivativeQuotes quotes;
     @MockitoBean UpstoxHistoricalCandleClient candles;
@@ -99,6 +103,52 @@ class VirtualDerivativesIntegrationTest {
         catalog.upsert(List.of(call), UUID.randomUUID());
         mvc = MockMvcBuilders.webAppContextSetup(context).apply(springSecurity()).build();
         quote("80");
+    }
+
+    @Test
+    void pendingOrdersAreIdempotentVersionedAndExecuteOnce() throws Exception {
+        UUID key=UUID.randomUUID();
+        var order=pending.create(user,call.id(),key,DerivativeBook.Action.OPEN_LONG,1,"LIMIT",new BigDecimal("75"));
+        assertThat(pending.create(user,call.id(),key,DerivativeBook.Action.OPEN_LONG,1,"LIMIT",new BigDecimal("75")).id()).isEqualTo(order.id());
+        pending.process(user,order.id());
+        assertThat(db.queryForObject("SELECT count(*) FROM derivative_fill",Integer.class)).isZero();
+        var edited=pending.change(user,order.id(),0,1,new BigDecimal("85"),false);
+        assertThat(edited.version()).isEqualTo(1);
+        assertThatThrownBy(()->pending.change(user,order.id(),0,1,new BigDecimal("90"),false)).isInstanceOf(org.springframework.web.server.ResponseStatusException.class);
+        UUID other=users.saveAndFlush(new AppUser("other-derivative@test.local", "hash", "Other Learner")).getId();
+        assertThatThrownBy(()->pending.change(other,order.id(),1,1,BigDecimal.ONE,true)).isInstanceOf(org.springframework.web.server.ResponseStatusException.class);
+        pending.process(user,order.id()); pending.process(user,order.id());
+        assertThat(db.queryForObject("SELECT count(*) FROM derivative_fill",Integer.class)).isEqualTo(1);
+        assertThat(db.queryForObject("SELECT status FROM derivative_pending_order WHERE id=?",String.class,order.id())).isEqualTo("FILLED");
+    }
+    @Test
+    void stopFillCancelsCompanionTargetAndManualCloseCancelsStops() throws Exception {
+        order(UUID.randomUUID(),"OPEN_LONG",1).andExpect(status().isOk());
+        var stop=pending.create(user,call.id(),UUID.randomUUID(),DerivativeBook.Action.CLOSE,1,"STOP",new BigDecimal("75"));
+        var target=pending.create(user,call.id(),UUID.randomUUID(),DerivativeBook.Action.CLOSE,1,"TARGET",new BigDecimal("100"));
+        quote("70"); pending.process(user,stop.id()); pending.process(user,target.id());
+        assertThat(db.queryForObject("SELECT count(*) FROM derivative_position",Integer.class)).isZero();
+        assertThat(db.queryForObject("SELECT status FROM derivative_pending_order WHERE id=?",String.class,target.id())).isEqualTo("CANCELLED");
+        order(UUID.randomUUID(),"OPEN_LONG",1).andExpect(status().isOk());
+        var next=pending.create(user,call.id(),UUID.randomUUID(),DerivativeBook.Action.CLOSE,1,"STOP",new BigDecimal("60"));
+        order(UUID.randomUUID(),"CLOSE",1).andExpect(status().isOk());
+        assertThat(db.queryForObject("SELECT status FROM derivative_pending_order WHERE id=?",String.class,next.id())).isEqualTo("CANCELLED");
+    }
+    @Test
+    void historyAndPnlCoverEveryFillAndAreOwnerScoped() throws Exception {
+        for(int i=0;i<30;i++) {
+            quote("80"); order(UUID.randomUUID(),"OPEN_LONG",1).andExpect(status().isOk());
+            quote("90"); order(UUID.randomUUID(),"CLOSE",1).andExpect(status().isOk());
+        }
+        var report=reports.report(user,EXPIRY,EXPIRY);
+        assertThat(report.realizedPnl()).isEqualByComparingTo("19500");
+        assertThat(report.days().getFirst().fills()).isEqualTo(60);
+        var first=reports.history(user,EXPIRY,EXPIRY,0,50);
+        var second=reports.history(user,EXPIRY,EXPIRY,1,50);
+        assertThat(first.total()).isEqualTo(60); assertThat(first.items()).hasSize(50); assertThat(second.items()).hasSize(10);
+        assertThat(first.items().stream().map(DerivativeTradingService.Fill::id).toList()).doesNotContainAnyElementsOf(second.items().stream().map(DerivativeTradingService.Fill::id).toList());
+        assertThat(reports.history(UUID.randomUUID(),EXPIRY,EXPIRY,0,50).items()).isEmpty();
+        assertThat(reports.export(user,EXPIRY,EXPIRY)).contains("2026-11-06,19500");
     }
 
     @Test
