@@ -23,12 +23,18 @@ import tools.jackson.databind.ObjectMapper;
 /** Provider-fetched, ownership-verified purchases are the only source of paid access. */
 @Service
 public class LiveBillingService {
-    public record Entry(UUID id,String provider,String plan,String status,Instant currentPeriodEnd,Instant accessUntil,String cancellationStatus,String providerReference,String managementUrl) {}
-    public record Overview(boolean enabled,boolean razorpayEnabled,boolean googlePlayEnabled,String keyId,List<Entry> entries,String historyCoverage) {}
+    public record Entry(UUID id, String provider, String plan, String status, Instant currentPeriodEnd,
+        Instant accessUntil, String cancellationStatus, String providerReference, String managementUrl,
+        boolean canReopen, boolean canCancel) { }
+    public record Overview(boolean enabled, boolean razorpayEnabled, boolean googlePlayEnabled, String keyId,
+        List<Entry> entries, String historyCoverage, boolean checkoutBlocked, int razorpayBillingCycles) { }
     public record PlayProduct(String plan,String productId,String basePlanId,int monthlyPricePaise) {}
     public record PlayConfig(boolean enabled,String packageName,String obfuscatedAccountId,List<PlayProduct> products,
         boolean licenseTestMode) {}
-    private record Row(UUID id,UUID userId,String provider,String plan,String reference,String product,Integer agreedAmountPaise,String playBasePlan,String encryptedToken,String status,Instant paidThrough,Instant accessUntil,int paidCount,String cancellation,Instant cancelAt,Integer remaining,boolean revoked) {}
+    private record Row(UUID id, UUID userId, String provider, String plan, String reference, String product,
+        Integer agreedAmountPaise, String playBasePlan, String encryptedToken, String status, Instant paidThrough,
+        Instant accessUntil, int paidCount, String cancellation, Instant cancelAt, Integer remaining,
+        boolean revoked, boolean renewalStopped, Instant createdAt) { }
     private final JdbcTemplate db;private final AppUserRepository users;private final BillingConfig config;
     private final RazorpayLiveClient razorpay;private final GooglePlayClient play;private final PurchaseTokenVault vault;
     private final ObjectMapper json;private final TransactionTemplate tx;private final SubscriptionService subscriptions;
@@ -36,7 +42,17 @@ public class LiveBillingService {
     public LiveBillingService(JdbcTemplate db,AppUserRepository users,BillingConfig config,RazorpayLiveClient razorpay,GooglePlayClient play,PurchaseTokenVault vault,ObjectMapper json,PlatformTransactionManager manager,SubscriptionService subscriptions,UserSubscriptionRepository subscriptionRows,VirtualAccountRepository accounts,SandboxOrderCleanup cleanup,Clock clock){
         this.db=db;this.users=users;this.config=config;this.razorpay=razorpay;this.play=play;this.vault=vault;this.json=json;tx=new TransactionTemplate(manager);tx.setTimeout(60);this.subscriptions=subscriptions;this.subscriptionRows=subscriptionRows;this.accounts=accounts;this.cleanup=cleanup;this.clock=clock;}
     private AppUser learner(UUID actor){var user=users.findById(actor).orElseThrow(()->error(HttpStatus.UNAUTHORIZED,"Sign in again"));if(!user.isEmailVerified())throw error(HttpStatus.FORBIDDEN,"Verify your email before purchasing");return user;}
-    public Overview overview(UUID actor){return new Overview(config.razorpayEnabled||config.playEnabled,config.razorpayEnabled,config.playEnabled,config.razorpayEnabled?config.keyId:null,db.query("SELECT * FROM billing_purchase WHERE user_id=? ORDER BY created_at DESC LIMIT 50",this::map,actor).stream().map(this::view).toList(),"Observed subscription records only. Verified charge totals are not a complete provider settlement statement.");}
+    public Overview overview(UUID actor) {
+        var entries = db.query("SELECT * FROM billing_purchase WHERE user_id=? ORDER BY created_at DESC LIMIT 50",
+            this::map, actor).stream().map(this::view).toList();
+        boolean checkoutBlocked = hasBlockingPurchase(actor, null)
+            || subscriptionRows.findByUserId(actor).map(this::hasLegacyAccess).orElse(false);
+        return new Overview(config.razorpayEnabled || config.playEnabled, config.razorpayEnabled,
+            config.playEnabled, config.razorpayEnabled ? config.keyId : null, entries,
+            "Observed subscription records only. Verified charge totals are not a complete provider settlement statement.",
+            checkoutBlocked, RazorpayLiveClient.BILLING_CYCLES);
+    }
+
     public PlayConfig playConfig(UUID actor){
         boolean licenseTest=config.playLicenseTest.enabled();
         if(!config.playEnabled)return new PlayConfig(false,config.packageName,null,List.of(),licenseTest);
@@ -62,7 +78,17 @@ public class LiveBillingService {
         if(!reservation.fresh())return view(reservation.row());
         // Persist first: a timeout never triggers an automatic duplicate creation.
         JsonNode created=razorpay.create(plan,reservation.row().id);
-        return tx.execute(s->applyRazorpay(lock(reservation.row().id),razorpay.fetch(created.path("id").asText())));}
+        return tx.execute(s -> {
+            Row item = lock(reservation.row().id);
+            // A signed callback may have attached this checkout before the create response arrived.
+            if (item.reference != null || !"CREATING".equals(item.status)) return view(item);
+            validateRazorpayIdentity(item, created);
+            // Preserve the reference before the separate invoice/status read, which can fail independently.
+            db.update("UPDATE billing_purchase SET provider_reference=?,updated_at=now() WHERE id=?",
+                created.path("id").asText(), item.id);
+            return view(row(item.id));
+        });
+    }
     private Row previousCheckout(UUID actor,String plan,UUID key){
         var rows=db.query("SELECT * FROM billing_purchase WHERE user_id=? AND request_key=?",this::map,actor,key);
         if(rows.isEmpty())return null;
@@ -71,7 +97,54 @@ public class LiveBillingService {
         return item;
     }
     public Entry refresh(UUID actor,UUID id){return tx.execute(s->refreshLocked(owned(actor,id)));}
-    public Entry reconcile(UUID actor,UUID id,String reference){learner(actor);requireRazorpay();return tx.execute(s->{Row item=owned(actor,id);if(!item.provider.equals("RAZORPAY"))throw error(HttpStatus.CONFLICT,"Wrong provider");return applyRazorpay(item,razorpay.fetch(reference));});}
+    public Entry reconcile(UUID actor, UUID id, String reference) {
+        learner(actor);
+        requireRazorpay();
+        return tx.execute(s -> attachRazorpay(owned(actor, id), reference));
+    }
+
+    private Entry attachRazorpay(Row item, String reference) {
+        if (!"RAZORPAY".equals(item.provider) || (item.reference == null && !"CREATING".equals(item.status))) {
+            throw error(HttpStatus.CONFLICT, "This checkout cannot be recovered");
+        }
+        return applyRazorpay(item, razorpay.fetch(reference));
+    }
+
+    public Entry supportRecover(UUID admin, UUID id, String reference) {
+        requireAdmin(admin);
+        requireRazorpay();
+        return tx.execute(s -> {
+            Row item = lock(id);
+            Entry recovered = attachRazorpay(item, reference);
+            recordSupportAction(admin, id, "CHECKOUT_RECOVERED");
+            return recovered;
+        });
+    }
+
+    public Entry supportCloseUncreated(UUID admin, UUID id) {
+        requireAdmin(admin);
+        requireRazorpay();
+        return tx.execute(s -> {
+            Row item = lock(id);
+            if (!"RAZORPAY".equals(item.provider) || item.reference != null || !"CREATING".equals(item.status)
+                || item.createdAt.plus(Duration.ofHours(24)).isAfter(clock.instant())) {
+                throw error(HttpStatus.CONFLICT, "Only an unlinked checkout at least 24 hours old can be closed");
+            }
+            db.update("""
+                UPDATE billing_purchase SET status='EXPIRED',renewal_stopped=true,updated_at=now()
+                WHERE id=?
+                """, id);
+            recordSupportAction(admin, id, "UNCREATED_CHECKOUT_CLOSED");
+            return view(row(id));
+        });
+    }
+
+    private void recordSupportAction(UUID actor, UUID purchase, String type) {
+        db.update("""
+            INSERT INTO billing_event(provider,event_id,purchase_id,event_type,support_actor_id)
+            VALUES ('SUPPORT',?,?,?,?)
+            """, UUID.randomUUID().toString(), purchase, type, actor);
+    }
     public Entry cancel(UUID actor,UUID id){
         requireRazorpay();tx.executeWithoutResult(s->{Row item=owned(actor,id);if(!item.provider.equals("RAZORPAY"))throw error(HttpStatus.CONFLICT,"Manage this subscription in Google Play");if(item.reference==null)throw error(HttpStatus.CONFLICT,"Reconcile the pending checkout before cancellation");
             applyRazorpay(item,razorpay.fetch(item.reference));item=row(id);
@@ -81,37 +154,57 @@ public class LiveBillingService {
             boolean atEnd=item.cancelAt!=null&&item.cancelAt.isAfter(clock.instant())&&!Integer.valueOf(0).equals(item.remaining);
             JsonNode acknowledged=razorpay.cancel(item.reference,atEnd);validateRazorpayIdentity(item,acknowledged);
             db.update("UPDATE billing_purchase SET cancellation_status='CONFIRMED' WHERE id=?",id);return applyRazorpay(row(id),acknowledged);});}
-    public Entry verifyPlay(UUID actor,String token,String product){
-        requirePlayTester(learner(actor));requirePlay();String hash=vault.hash(token);
-        // Commit the verified token before acknowledging it so the worker can recover
-        // even if Play times out or the app closes after submitting the purchase.
-        UUID id=tx.execute(s->{
-            requirePlayTester(users.findByIdForUpdate(actor).orElseThrow());
-            var found=db.query("SELECT * FROM billing_purchase WHERE token_hash=?",this::map,hash);
-            if(!found.isEmpty()){
-                Row existing=found.getFirst();
-                if(!existing.userId.equals(actor))throw error(HttpStatus.FORBIDDEN,"Purchase belongs to another account or product");
-                if(!existing.product.equals(product))throw error(HttpStatus.CONFLICT,"Purchase product changed");
+    public Entry verifyPlay(UUID actor, String token, String product) {
+        requirePlay();
+        requirePlayTester(learner(actor));
+        // Persist the verified token before acknowledgement so callbacks or the worker can retry it.
+        UUID id = registerPlay(actor, token, product, null);
+        return refresh(actor, id);
+    }
+
+    private UUID registerPlay(UUID actor, String token, String product, JsonNode observed) {
+        String hash = vault.hash(token);
+        return tx.execute(s -> {
+            requirePlayTester(users.findByIdForUpdate(actor)
+                .filter(AppUser::isEmailVerified)
+                .orElseThrow(() -> error(HttpStatus.FORBIDDEN, "An eligible account is required")));
+            var found = db.query("SELECT * FROM billing_purchase WHERE token_hash=?", this::map, hash);
+            if (!found.isEmpty()) {
+                Row existing = found.getFirst();
+                if (!existing.userId.equals(actor)) {
+                    throw error(HttpStatus.FORBIDDEN, "Purchase belongs to another account or product");
+                }
+                if (!existing.product.equals(product)) throw error(HttpStatus.CONFLICT, "Purchase product changed");
                 return existing.id;
             }
-            String plan=product.equals(config.plusProduct)?"PLUS":product.equals(config.proProduct)?"PRO":null;
-            if(plan==null)throw error(HttpStatus.FORBIDDEN,"Purchase belongs to another account or product");
-            String basePlan=config.playBasePlan(plan);
-            JsonNode remote=play.fetch(token);
-            validatePlay(actor,product,basePlan,remote);
-            noOtherPurchase(actor,null);
-            if(!remote.path("linkedPurchaseToken").asText().isBlank())
-                throw error(HttpStatus.CONFLICT,"Linked subscription changes require support reconciliation");
-            UUID purchaseId=UUID.randomUUID();
+            String plan = product.equals(config.plusProduct) ? "PLUS" : product.equals(config.proProduct) ? "PRO" : null;
+            if (plan == null) throw error(HttpStatus.FORBIDDEN, "Purchase belongs to another account or product");
+            String basePlan = config.playBasePlan(plan);
+            JsonNode remote = observed == null ? play.fetch(token) : observed;
+            validatePlay(actor, product, basePlan, remote);
+            noOtherPurchase(actor, null);
+            verifyPlayPredecessor(actor, remote.path("linkedPurchaseToken").asText());
+            UUID purchaseId = UUID.randomUUID();
             db.update("""
                 INSERT INTO billing_purchase(id,user_id,provider,plan,request_key,provider_product,
                     provider_reference,token_hash,encrypted_token,play_base_plan,status)
                 VALUES (?,?,'GOOGLE_PLAY',?,?,?,?,?,?,?,'PENDING')
-                """,purchaseId,actor,plan,UUID.randomUUID(),product,"play_"+hash,hash,vault.encrypt(token),basePlan);
+                """, purchaseId, actor, plan, UUID.randomUUID(), product, "play_"+hash, hash,
+                vault.encrypt(token), basePlan);
             return purchaseId;
         });
-        return refresh(actor,id);
     }
+
+    private void verifyPlayPredecessor(UUID actor, String linkedToken) {
+        if (linkedToken.isBlank()) return;
+        boolean ended = Boolean.TRUE.equals(db.queryForObject("""
+            SELECT EXISTS (SELECT 1 FROM billing_purchase
+              WHERE user_id=? AND provider='GOOGLE_PLAY' AND token_hash=? AND renewal_stopped
+                AND status IN ('CANCELED','EXPIRED','REVOKED') AND (access_until IS NULL OR access_until<=now()))
+            """, Boolean.class, actor, vault.hash(linkedToken)));
+        if (!ended) throw error(HttpStatus.CONFLICT, "Linked subscription changes require support reconciliation");
+    }
+
     private String validatePlay(UUID actor,String product,String expectedBasePlan,JsonNode remote){
         if(!remote.path("externalAccountIdentifiers").path("obfuscatedExternalAccountId").asText().equals(accountReference(actor)))throw error(HttpStatus.FORBIDDEN,"Purchase belongs to another account or product");
         if(config.playLicenseTest.enabled()){
@@ -151,15 +244,19 @@ public class LiveBillingService {
         requireRazorpay();validateRazorpayIdentity(item,remote);String reference=remote.path("id").asText(),state=remote.path("status").asText();
         if(!Set.of("created","authenticated","active","pending","halted","paused","cancelled","completed","expired").contains(state))throw error(HttpStatus.BAD_GATEWAY,"Unknown subscription state");
         Instant end=epoch(remote.path("current_end").asLong(0));int paidCount=remote.path("paid_count").asInt(0);boolean captured=verifyLatestCharge(item,reference);Instant paid=item.paidThrough;
-        if(state.equals("active")&&captured&&end!=null&&paidCount>item.paidCount)paid=end;
-        String cancellation=item.cancellation;if(cancellation.equals("REQUESTED")&&Set.of("cancelled","completed","expired").contains(state))cancellation="CONFIRMED";
+        boolean ended=Set.of("cancelled","completed","expired").contains(state);
+        if((state.equals("active")||ended)&&captured&&end!=null&&paidCount>item.paidCount)paid=end;
+        String cancellation=item.cancellation;if(cancellation.equals("REQUESTED")&&ended)cancellation="CONFIRMED";
         String status=switch(state){case "active"->"ACTIVE";case "pending"->"GRACE";case "created","authenticated"->"PENDING";case "cancelled","completed","expired"->"CANCELED";default->"PAST_DUE";};
         Instant access=null;if(paid!=null&&state.equals("active")&&captured)access=paid;if(paid!=null&&state.equals("pending")&&captured)access=paid.plus(Duration.ofHours(72));
-        if(cancellation.equals("CONFIRMED")&&item.cancelAt!=null&&paid!=null){access=item.cancelAt.isBefore(paid)?item.cancelAt:paid;status="ENDING";}
+        if (captured && paid!=null && (ended || cancellation.equals("CONFIRMED"))) {
+            access=item.cancelAt!=null && item.cancelAt.isBefore(paid) ? item.cancelAt : paid;
+            status="ENDING";
+        }
         if(Boolean.TRUE.equals(db.queryForObject("SELECT revoked FROM billing_purchase WHERE id=?",Boolean.class,item.id))){access=null;status="REVOKED";}
         if(access!=null&&!access.isAfter(clock.instant())){access=null;status="EXPIRED";}
-        boolean stopped=cancellation.equals("CONFIRMED")||Set.of("cancelled","completed","expired").contains(state);
-        db.update("UPDATE billing_purchase SET provider_reference=?,status=?,paid_through=?,access_until=?,verified_paid_count=?,cancellation_status=?,remaining_cycles=?,renewal_stopped=?,updated_at=now() WHERE id=?",reference,status,ts(paid),ts(access),paidCount>item.paidCount&&captured?paidCount:item.paidCount,cancellation,remote.path("remaining_count").isInt()?remote.path("remaining_count").asInt():null,stopped,item.id);
+        boolean stopped=cancellation.equals("CONFIRMED")||ended;
+        db.update("UPDATE billing_purchase SET provider_reference=?,status=?,paid_through=?,access_until=?,verified_paid_count=?,cancellation_status=?,remaining_cycles=?,renewal_stopped=?,updated_at=now() WHERE id=?",reference,status,ts(paid),ts(access),paidCount>item.paidCount&&captured&&end!=null&&(state.equals("active")||ended)?paidCount:item.paidCount,cancellation,remote.path("remaining_count").isInt()?remote.path("remaining_count").asInt():null,stopped,item.id);
         project(item.id);return view(row(item.id));}
     /** Charge coverage is explicitly limited to invoices observed by this bounded reconciliation. */
     private boolean verifyLatestCharge(Row item,String reference){
@@ -210,10 +307,26 @@ public class LiveBillingService {
         }
         return applyPlay(item,remote);
     }
-    private void noOtherPurchase(UUID actor,UUID except){
-        Integer count=db.queryForObject("SELECT count(*) FROM billing_purchase WHERE user_id=? AND (?::uuid IS NULL OR id<>?) AND (status NOT IN ('CANCELED','EXPIRED','REVOKED') OR access_until>now() OR renewal_stopped=false)",Integer.class,actor,except,except);
-        if(count>0)throw error(HttpStatus.CONFLICT,"Manage the existing subscription before starting another purchase");
-        var current=subscriptionRows.findByUserIdForUpdate(actor).orElseThrow();if(current.getBillingProvider()!=null&&!current.usesProviderDeadline()&&current.effectivePlan()!=SubscriptionPlan.FREE)throw error(HttpStatus.CONFLICT,"Existing subscription must end before purchasing");}
+    private boolean hasBlockingPurchase(UUID actor, UUID except) {
+        return Boolean.TRUE.equals(db.queryForObject("""
+            SELECT EXISTS(SELECT 1 FROM billing_purchase WHERE user_id=? AND (?::uuid IS NULL OR id<>?)
+                AND (status NOT IN ('CANCELED','EXPIRED','REVOKED') OR access_until>now() OR renewal_stopped=false))
+            """, Boolean.class, actor, except, except));
+    }
+
+    private boolean hasLegacyAccess(UserSubscription current) {
+        return current.getBillingProvider()!=null && !current.usesProviderDeadline()
+            && current.effectivePlan()!=SubscriptionPlan.FREE;
+    }
+
+    private void noOtherPurchase(UUID actor, UUID except) {
+        if (hasBlockingPurchase(actor, except)) {
+            throw error(HttpStatus.CONFLICT, "Manage the existing subscription before starting another purchase");
+        }
+        if (hasLegacyAccess(subscriptionRows.findByUserIdForUpdate(actor).orElseThrow())) {
+            throw error(HttpStatus.CONFLICT, "Existing subscription must end before purchasing");
+        }
+    }
     public void reconcileDue(){
         var ids=db.query("SELECT id FROM billing_purchase WHERE renewal_stopped=false OR access_until IS NOT NULL ORDER BY updated_at LIMIT 20",(rs,n)->rs.getObject(1,UUID.class));
         for(UUID id:ids)try{tx.executeWithoutResult(s->refreshLocked(lock(id)));}catch(RuntimeException ex){
@@ -241,6 +354,9 @@ public class LiveBillingService {
         }else return;
         if(id==null)return;UUID target=id;JsonNode historicalInvoice=recoveredInvoice,historicalPayment=recoveredPayment;
         tx.executeWithoutResult(s->{Row item=lock(target);if(seen("RAZORPAY",eventId))return;
+            if (item.reference==null && !"CREATING".equals(item.status)) {
+                throw error(HttpStatus.CONFLICT, "Closed checkout requires support review");
+            }
             if(historicalInvoice!=null)verifyCharge(item,item.reference,historicalInvoice,historicalPayment);
             if(type.equals("refund.processed")){
                 String paymentId=event.path("payload").path("refund").path("entity").path("payment_id").asText();JsonNode payment=razorpay.payment(paymentId);long refunded=payment.path("amount_refunded").asLong();
@@ -255,17 +371,77 @@ public class LiveBillingService {
             }
             applyRazorpay(row(target),razorpay.fetch(item.reference==null?reference:item.reference));recordEvent("RAZORPAY",eventId,target,type);
         });}
-    public void playNotification(byte[] raw){
-        requirePlay();JsonNode envelope=parseJson(raw);String eventId=envelope.path("message").path("messageId").asText();requireEventId(eventId);byte[] decoded;
-        try{decoded=Base64.getDecoder().decode(envelope.path("message").path("data").asText());}catch(IllegalArgumentException ex){throw error(HttpStatus.BAD_REQUEST,"Invalid notification data");}
-        if(decoded.length>65536)throw error(HttpStatus.PAYLOAD_TOO_LARGE,"Notification too large");JsonNode event=parseJson(decoded);
-        if(!event.path("packageName").asText().equals(config.packageName))throw error(HttpStatus.BAD_REQUEST,"Wrong application notification");if(event.has("testNotification"))return;
-        JsonNode notification=event.has("subscriptionNotification")?event.path("subscriptionNotification"):event.path("voidedPurchaseNotification");String token=notification.path("purchaseToken").asText();
-        var found=db.query("SELECT id FROM billing_purchase WHERE provider='GOOGLE_PLAY' AND token_hash=?",(rs,n)->rs.getObject(1,UUID.class),vault.hash(token));if(found.isEmpty())return;UUID id=found.getFirst();
-        tx.executeWithoutResult(s->{Row item=lock(id);if(seen("GOOGLE_PLAY",eventId))return;
-            if(event.has("voidedPurchaseNotification")){if(!play.wasVoided(token,notification.path("orderId").asText()))throw error(HttpStatus.BAD_GATEWAY,"Voided payment not yet confirmed by Google Play");db.update("UPDATE billing_purchase SET revoked=true WHERE id=?",id);item=row(id);}
-            refreshPlay(item,token);recordEvent("GOOGLE_PLAY",eventId,id,event.has("voidedPurchaseNotification")?"voided-purchase":"subscription");});}
-    public Map<String,Object> revenue(UUID actor){var user=users.findById(actor).orElseThrow();if(!user.isPlatformAdmin()||!user.isEmailVerified())throw error(HttpStatus.FORBIDDEN,"Verified administrator required");
+    public void playNotification(byte[] raw) {
+        requirePlay();
+        JsonNode message = parseJson(raw).path("message");
+        String eventId = message.path("messageId").asText();
+        requireEventId(eventId);
+        byte[] decoded;
+        try {
+            decoded = Base64.getDecoder().decode(message.path("data").asText());
+        } catch (IllegalArgumentException ex) {
+            throw error(HttpStatus.BAD_REQUEST, "Invalid notification data");
+        }
+        if (decoded.length > 65536) throw error(HttpStatus.PAYLOAD_TOO_LARGE, "Notification too large");
+        JsonNode event = parseJson(decoded);
+        if (!event.path("packageName").asText().equals(config.packageName)) {
+            throw error(HttpStatus.BAD_REQUEST, "Wrong application notification");
+        }
+        boolean voided = event.has("voidedPurchaseNotification");
+        var notification = event.path(voided ? "voidedPurchaseNotification" : "subscriptionNotification");
+        if (!notification.isObject() || (voided && notification.path("productType").asInt() != 1)) return;
+        String token = notification.path("purchaseToken").asText();
+        if (token.isBlank() || token.length() > 4096) throw error(HttpStatus.BAD_REQUEST, "Invalid purchase reference");
+        if (seen("GOOGLE_PLAY", eventId)) return;
+        var found = db.query("SELECT id FROM billing_purchase WHERE provider='GOOGLE_PLAY' AND token_hash=?",
+            (rs, n) -> rs.getObject(1, UUID.class), vault.hash(token));
+        // Initial purchase notification can arrive before the phone submits the token.
+        // Only an authoritative v2 resource can establish which StoxSim account owns it.
+        UUID id = found.isEmpty() ? registerPlayNotification(token, voided) : found.getFirst();
+        if (id == null) return;
+        tx.executeWithoutResult(s -> {
+            Row item = lock(id);
+            if (seen("GOOGLE_PLAY", eventId)) return;
+            if (voided) {
+                if (!play.wasVoided(token, notification.path("orderId").asText())) {
+                    throw error(HttpStatus.BAD_GATEWAY, "Voided payment not yet confirmed by Google Play");
+                }
+                db.update("UPDATE billing_purchase SET revoked=true WHERE id=?", id);
+                item = row(id);
+            }
+            refreshPlay(item, token);
+            recordEvent("GOOGLE_PLAY", eventId, id, voided ? "voided-purchase" : "subscription");
+        });
+    }
+
+    private UUID registerPlayNotification(String token, boolean voided) {
+        if (voided) return null; // No benefits were granted for an unregistered voided purchase.
+        JsonNode remote = play.fetch(token);
+        if (!Set.of("SUBSCRIPTION_STATE_ACTIVE", "SUBSCRIPTION_STATE_PENDING",
+            "SUBSCRIPTION_STATE_IN_GRACE_PERIOD", "SUBSCRIPTION_STATE_CANCELED").contains(
+                remote.path("subscriptionState").asText())) return null;
+        var lines = remote.path("lineItems");
+        if (!lines.isArray() || lines.size()!=1) return null;
+        String product = lines.get(0).path("productId").asText();
+        if (!product.equals(config.plusProduct) && !product.equals(config.proProduct)) return null;
+        UUID account;
+        try {
+            account = UUID.fromString(remote.path("externalAccountIdentifiers").path("obfuscatedExternalAccountId").asText());
+        } catch (IllegalArgumentException ex) {
+            return null;
+        }
+        var owners = db.query("SELECT user_id FROM billing_customer WHERE account_reference=?",
+            (rs, n) -> rs.getObject(1, UUID.class), account);
+        return owners.isEmpty() ? null : registerPlay(owners.getFirst(), token, product, remote);
+    }
+
+    private void requireAdmin(UUID actor) {
+        if (users.findById(actor).filter(user -> user.isPlatformAdmin() && user.isEmailVerified()).isEmpty()) {
+            throw error(HttpStatus.FORBIDDEN, "Verified administrator required");
+        }
+    }
+
+    public Map<String,Object> revenue(UUID actor){requireAdmin(actor);
         Map<String,Object> result=new LinkedHashMap<>();result.put("observedAt",clock.instant());result.put("currency","INR");result.put("activeSubscriptions",db.queryForObject("SELECT count(*) FROM billing_purchase WHERE access_until>now()",Long.class));
         result.put("razorpayCapturedMinor",db.queryForObject("SELECT coalesce(sum(amount_minor),0) FROM billing_charge WHERE provider='RAZORPAY' AND currency='INR' AND status IN ('captured','refunded')",Long.class));
         result.put("razorpayRefundedMinor",db.queryForObject("SELECT coalesce(sum(refunded_minor),0) FROM billing_charge WHERE provider='RAZORPAY' AND currency='INR'",Long.class));
@@ -274,8 +450,17 @@ public class LiveBillingService {
     private Row owned(UUID actor,UUID id){if(db.queryForObject("SELECT count(*) FROM billing_purchase WHERE id=? AND user_id=?",Integer.class,id,actor)==0)throw error(HttpStatus.NOT_FOUND,"Purchase not found");return lock(id);}
     private Row lock(UUID id){Row item=row(id);users.findByIdForUpdate(item.userId).orElseThrow();return db.query("SELECT * FROM billing_purchase WHERE id=? FOR UPDATE",this::map,id).getFirst();}
     private Row row(UUID id){return db.query("SELECT * FROM billing_purchase WHERE id=?",this::map,id).stream().findFirst().orElseThrow(()->error(HttpStatus.NOT_FOUND,"Purchase not found"));}
-    private Row map(ResultSet r,int index)throws SQLException{return new Row(r.getObject("id",UUID.class),r.getObject("user_id",UUID.class),r.getString("provider"),r.getString("plan"),r.getString("provider_reference"),r.getString("provider_product"),r.getObject("agreed_amount_paise",Integer.class),r.getString("play_base_plan"),r.getString("encrypted_token"),r.getString("status"),instant(r.getTimestamp("paid_through")),instant(r.getTimestamp("access_until")),r.getInt("verified_paid_count"),r.getString("cancellation_status"),instant(r.getTimestamp("cancel_at")),r.getObject("remaining_cycles",Integer.class),r.getBoolean("revoked"));}
-    private Entry view(Row r){return new Entry(r.id,r.provider,r.plan,r.status,r.paidThrough,r.accessUntil,r.cancellation,r.provider.equals("RAZORPAY")?r.reference:null,r.provider.equals("GOOGLE_PLAY")?"https://play.google.com/store/account/subscriptions?package="+config.packageName+"&sku="+r.product:null);}
+    private Row map(ResultSet r,int index)throws SQLException{return new Row(r.getObject("id",UUID.class),r.getObject("user_id",UUID.class),r.getString("provider"),r.getString("plan"),r.getString("provider_reference"),r.getString("provider_product"),r.getObject("agreed_amount_paise",Integer.class),r.getString("play_base_plan"),r.getString("encrypted_token"),r.getString("status"),instant(r.getTimestamp("paid_through")),instant(r.getTimestamp("access_until")),r.getInt("verified_paid_count"),r.getString("cancellation_status"),instant(r.getTimestamp("cancel_at")),r.getObject("remaining_cycles",Integer.class),r.getBoolean("revoked"),r.getBoolean("renewal_stopped"),instant(r.getTimestamp("created_at")));}
+    private Entry view(Row row) {
+        boolean web = "RAZORPAY".equals(row.provider);
+        boolean canCancel = web && config.razorpayEnabled && row.reference!=null && !row.renewalStopped;
+        boolean canReopen = canCancel && "NONE".equals(row.cancellation)
+            && ("PENDING".equals(row.status) || "CREATING".equals(row.status));
+        return new Entry(row.id, row.provider, row.plan, row.status, row.paidThrough, row.accessUntil,
+            row.cancellation, web ? row.reference : null, web ? null
+                : "https://play.google.com/store/account/subscriptions?package="+config.packageName+"&sku="+row.product,
+            canReopen, canCancel);
+    }
     private JsonNode parseJson(byte[] raw){try{JsonNode value=json.readTree(raw);if(value==null||!value.isObject())throw new IllegalArgumentException();return value;}catch(RuntimeException ex){throw error(HttpStatus.BAD_REQUEST,"Invalid provider notification");}}
     private void requireEventId(String id){if(id==null||!id.matches("[A-Za-z0-9_-]{1,160}"))throw error(HttpStatus.BAD_REQUEST,"Invalid event ID");}
     private boolean seen(String provider,String id){return db.queryForObject("SELECT count(*) FROM billing_event WHERE provider=? AND event_id=?",Integer.class,provider,id)>0;}

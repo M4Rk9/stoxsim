@@ -156,3 +156,8 @@ Run `bash audit-test-accounts.sh` on the VPS for read-only aggregate counts, or
 `bash audit-test-accounts.sh --details` for private leftover review. V119 marks
 reserved test identities and excludes them from growth analytics without deletion.
 See [classification, cleanup and backend health](../../docs/CONTROLLED_TEST_ACCOUNTS.md).
+
+
+## Paid subscription providers
+
+The production Compose file passes the Razorpay and Google Play settings to the API only. Both start disabled. Keep configuration in the private VPS `.env`. Play also needs an absolute `STOXSIM_PLAY_CREDENTIALS_HOST_FILE` outside this directory so it is excluded from deployment bundles. When disabled and the path is omitted, only a `/dev/null` placeholder is mounted. Follow [provider configuration and operational acceptance](../../docs/LIVE_SUBSCRIPTIONS.md) before enabling either provider.

@@ -66,6 +66,95 @@ class LiveBillingIntegrationTest {
  void expectStatus(int expected,Runnable action){assertThatThrownBy(action::run).isInstanceOfSatisfying(ResponseStatusException.class,e->assertThat(e.getStatusCode().value()).isEqualTo(expected));}
  @Test void checkoutReservationsAreRetrySafeAndCannotCrossAccountsOrProviders(){UUID key=UUID.randomUUID();var entry=billing.create(actor,"PLUS",key);assertThat(billing.create(actor,"PLUS",key).id()).isEqualTo(entry.id());verify(razorpay,times(1)).create(anyString(),any());expectStatus(409,()->billing.create(actor,"PLUS",UUID.randomUUID()));expectStatus(409,()->billing.create(actor,"PRO",key));expectStatus(404,()->billing.refresh(other,entry.id()));when(play.fetch("token")).thenReturn(playResource(actor,"SUBSCRIPTION_STATE_ACTIVE","ACKNOWLEDGEMENT_STATE_ACKNOWLEDGED"));expectStatus(409,()->billing.verifyPlay(actor,"token","plus"));assertThat(entitlementRows.findByUserId(actor).orElseThrow().effectivePlan()).isEqualTo(SubscriptionPlan.FREE);}
  @Test void ambiguousCreationPersistsAndOnlyMatchingReferenceCanReconcile(){doThrow(new ResponseStatusException(HttpStatus.BAD_GATEWAY,"Timeout")).when(razorpay).create(anyString(),any());UUID key=UUID.randomUUID();expectStatus(502,()->billing.create(actor,"PLUS",key));var entry=billing.create(actor,"PLUS",key);assertThat(entry.status()).isEqualTo("CREATING");remote=razor(UUID.randomUUID(),"active",1);expectStatus(502,()->billing.reconcile(actor,entry.id(),"sub_fixture"));remote=razor(entry.id(),"created",0);assertThat(billing.reconcile(actor,entry.id(),"sub_fixture").status()).isEqualTo("PENDING");verify(razorpay,times(1)).create(anyString(),any());}
+ @Test void knownRazorpayCheckoutIsRecoverableAfterStatusReadFailure() {
+  UUID key=UUID.randomUUID();
+  when(razorpay.fetch(anyString())).thenThrow(new ResponseStatusException(HttpStatus.BAD_GATEWAY,"Unavailable"));
+  var checkout=billing.create(actor,"PLUS",key);
+  assertThat(checkout.canReopen()).isTrue();
+  assertThat(checkout.providerReference()).isEqualTo("sub_fixture");
+  expectStatus(502,()->billing.refresh(actor,checkout.id()));
+  assertThat(billing.overview(actor).checkoutBlocked()).isTrue();
+  assertThat(billing.create(actor,"PLUS",key).providerReference()).isEqualTo("sub_fixture");
+  doReturn(remote).when(razorpay).fetch("sub_fixture");
+  assertThat(billing.refresh(actor,checkout.id()).canReopen()).isTrue();
+  verify(razorpay,times(1)).create(anyString(),any());
+ }
+
+ @Test void supportCanCloseOnlyOldUncreatedCheckoutsAndAuditTheAction() {
+  UUID key=UUID.randomUUID();
+  doThrow(new ResponseStatusException(HttpStatus.BAD_GATEWAY,"Timeout"))
+      .when(razorpay).create(anyString(),any());
+  expectStatus(502,()->billing.create(actor,"PLUS",key));
+  var checkout=billing.create(actor,"PLUS",key);
+  expectStatus(403,()->billing.supportRecover(other,checkout.id(),"sub_fixture"));
+  expectStatus(403,()->billing.supportCloseUncreated(other,checkout.id()));
+  db.update("UPDATE app_user SET platform_role='ADMIN' WHERE id=?",other);
+  expectStatus(409,()->billing.supportCloseUncreated(other,checkout.id()));
+  db.update("UPDATE billing_purchase SET created_at=now()-interval '25 hours' WHERE id=?",checkout.id());
+  assertThat(billing.supportCloseUncreated(other,checkout.id()).status()).isEqualTo("EXPIRED");
+  expectStatus(409,()->billing.supportRecover(other,checkout.id(),"sub_fixture"));
+  assertThat(billing.overview(actor).checkoutBlocked()).isFalse();
+  assertThat(db.queryForObject("SELECT support_actor_id FROM billing_event WHERE purchase_id=? AND event_type=?",
+      UUID.class,checkout.id(),"UNCREATED_CHECKOUT_CLOSED")).isEqualTo(other);
+ }
+
+ @Test void paidAccessSurvivesProviderCancellationAndClearsCheckoutWhenPeriodEnds() {
+  var checkout=billing.create(actor,"PLUS",UUID.randomUUID());
+  paid(checkout);
+  billing.refresh(actor,checkout.id());
+  remote.put("status","cancelled");
+  assertThat(billing.refresh(actor,checkout.id()).status()).isEqualTo("ENDING");
+  assertThat(billing.overview(actor).checkoutBlocked()).isTrue();
+  db.update("UPDATE billing_purchase SET paid_through=now()-interval '1 day' WHERE id=?",checkout.id());
+  assertThat(billing.refresh(actor,checkout.id()).status()).isEqualTo("EXPIRED");
+  assertThat(billing.overview(actor).checkoutBlocked()).isFalse();
+  assertThat(subscriptions.current(actor).effectivePlan()).isEqualTo(SubscriptionPlan.FREE);
+  assertThat(accounts.findSandboxesByUserId(actor)).allMatch(account->!account.isActive());
+ }
+
+ @Test void initialPlayNotificationAndRestoreShareOneVerifiedEntitlement() throws Exception {
+  var resource=playResource(actor,"SUBSCRIPTION_STATE_PENDING","ACKNOWLEDGEMENT_STATE_PENDING");
+  when(play.fetch("initial-play-token")).thenReturn(resource);
+  billing.playNotification(playEvent("initial_pending", Map.of("purchaseToken","initial-play-token")));
+  assertThat(subscriptions.current(actor).effectivePlan()).isEqualTo(SubscriptionPlan.FREE);
+  assertThat(billing.overview(actor).checkoutBlocked()).isTrue();
+  resource.put("subscriptionState","SUBSCRIPTION_STATE_ACTIVE");
+  doAnswer(call->{resource.put("acknowledgementState","ACKNOWLEDGEMENT_STATE_ACKNOWLEDGED");return null;})
+      .when(play).acknowledge("plus","initial-play-token");
+  byte[] event=playEvent("initial_paid",Map.of("purchaseToken","initial-play-token"));
+  billing.playNotification(event);
+  billing.playNotification(event);
+  var restored=billing.verifyPlay(actor,"initial-play-token","plus");
+  assertThat(restored.id()).isEqualTo(billing.overview(actor).entries().getFirst().id());
+  assertThat(billing.overview(actor).entries()).hasSize(1);
+  verify(play,times(1)).acknowledge("plus","initial-play-token");
+  var plan=subscriptions.current(actor);
+  assertThat(plan.effectivePlan()).isEqualTo(SubscriptionPlan.PLUS);
+  assertThat(plan.entitlements().finwizTier()).isEqualTo("EXPANDED");
+  assertThat(plan.entitlements().scenarioCredits()).isEqualTo(10);
+  assertThat(accounts.findSandboxesByUserId(actor)).hasSize(2).allMatch(account->account.isActive());
+  expectStatus(409,()->billing.create(actor,"PLUS",UUID.randomUUID()));
+ }
+
+ @Test void sameAccountCanResubscribeWithALinkToAnExpiredPlayAgreement() {
+  var old=playResource(actor,"SUBSCRIPTION_STATE_ACTIVE","ACKNOWLEDGEMENT_STATE_ACKNOWLEDGED");
+  when(play.fetch("old-play-token")).thenReturn(old);
+  billing.verifyPlay(actor,"old-play-token","plus");
+  var replacement=playResource(actor,"SUBSCRIPTION_STATE_ACTIVE","ACKNOWLEDGEMENT_STATE_ACKNOWLEDGED")
+      .put("linkedPurchaseToken","old-play-token");
+  when(play.fetch("new-play-token")).thenReturn(replacement);
+  expectStatus(409,()->billing.verifyPlay(actor,"new-play-token","plus"));
+  old.put("subscriptionState","SUBSCRIPTION_STATE_EXPIRED");
+  billing.verifyPlay(actor,"old-play-token","plus");
+  assertThat(billing.verifyPlay(actor,"new-play-token","plus").status()).isEqualTo("ACTIVE");
+  assertThat(billing.overview(actor).entries()).hasSize(2);
+ }
+
+ private byte[] playEvent(String id, Map<String,String> subscription) {
+  byte[] data=json.writeValueAsBytes(Map.of("packageName","com.stoxsim.app","subscriptionNotification",subscription));
+  return json.writeValueAsBytes(Map.of("message",Map.of("messageId",id,"data",Base64.getEncoder().encodeToString(data))));
+ }
+
  @Test void capturedPaymentGrantsSeparatePortfoliosAndPreservesCreditsOnReplay(){var entry=billing.create(actor,"PLUS",UUID.randomUUID());paid(entry);assertThat(billing.refresh(actor,entry.id()).accessUntil()).isEqualTo(end);assertThat(entitlementRows.findByUserId(actor).orElseThrow().effectivePlan()).isEqualTo(SubscriptionPlan.PLUS);assertThat(accounts.findSandboxesByUserId(actor)).hasSize(2);db.update("UPDATE user_subscription SET scenario_paid_used=3 WHERE user_id=?",actor);billing.refresh(actor,entry.id());assertThat(db.queryForObject("SELECT scenario_paid_used FROM user_subscription WHERE user_id=?",Integer.class,actor)).isEqualTo(3);payment.put("status","authorized");assertThat(billing.refresh(actor,entry.id()).accessUntil()).isNull();}
  @Test void fixedGraceAndOutageCannotExtendExpiredAccess(){var entry=billing.create(actor,"PLUS",UUID.randomUUID());paid(entry);billing.refresh(actor,entry.id());remote.put("status","pending");assertThat(billing.refresh(actor,entry.id()).accessUntil()).isEqualTo(end.plus(Duration.ofHours(72)));assertThat(billing.refresh(actor,entry.id()).accessUntil()).isEqualTo(end.plus(Duration.ofHours(72)));db.update("UPDATE billing_purchase SET access_until=?,paid_through=? WHERE id=?",Timestamp.from(Instant.now().minusSeconds(1)),Timestamp.from(Instant.now().minus(Duration.ofDays(4))),entry.id());when(razorpay.fetch(anyString())).thenThrow(new ResponseStatusException(HttpStatus.BAD_GATEWAY,"Unavailable"));billing.reconcileDue();assertThat(entitlementRows.findByUserId(actor).orElseThrow().effectivePlan()).isEqualTo(SubscriptionPlan.FREE);assertThat(accounts.findSandboxesByUserId(actor)).allMatch(a->!a.isActive());}
  @Test void renewalRefillsOnceAndWrongInvoiceCannotGrant(){var entry=billing.create(actor,"PLUS",UUID.randomUUID());paid(entry);billing.refresh(actor,entry.id());db.update("UPDATE user_subscription SET scenario_paid_used=3 WHERE user_id=?",actor);end=end.plus(Duration.ofDays(30));remote.put("current_end",end.getEpochSecond()).put("paid_count",2);billing.refresh(actor,entry.id());assertThat(db.queryForObject("SELECT scenario_paid_used FROM user_subscription WHERE user_id=?",Integer.class,actor)).isZero();payment.put("invoice_id","inv_foreign");expectStatus(502,()->billing.refresh(actor,entry.id()));}
@@ -136,7 +225,7 @@ class LiveBillingIntegrationTest {
  @Test void playPendingAndExpiredNeverGrantAccess(){var remote=playResource(actor,"SUBSCRIPTION_STATE_PENDING","ACKNOWLEDGEMENT_STATE_PENDING");when(play.fetch("pending-token")).thenAnswer(c->remote);var entry=billing.verifyPlay(actor,"pending-token","plus");assertThat(entry.accessUntil()).isNull();verify(play,never()).acknowledge(anyString(),anyString());remote.put("subscriptionState","SUBSCRIPTION_STATE_ACTIVE").put("acknowledgementState","ACKNOWLEDGEMENT_STATE_ACKNOWLEDGED");assertThat(billing.refresh(actor,entry.id()).accessUntil()).isEqualTo(end);remote.put("subscriptionState","SUBSCRIPTION_STATE_EXPIRED");assertThat(billing.refresh(actor,entry.id()).accessUntil()).isNull();}
  @Test void testPurchasesAndIncorrectBasePlansCannotGrantProductionBenefits(){var remote=playResource(actor,"SUBSCRIPTION_STATE_ACTIVE","ACKNOWLEDGEMENT_STATE_ACKNOWLEDGED");remote.putObject("testPurchase");when(play.fetch(anyString())).thenReturn(remote);expectStatus(409,()->billing.verifyPlay(actor,"test-token","plus"));remote.remove("testPurchase");((ObjectNode)remote.path("lineItems").get(0).path("offerDetails")).put("basePlanId","wrong");expectStatus(409,()->billing.verifyPlay(actor,"wrong-product","plus"));assertThat(db.queryForObject("SELECT count(*) FROM billing_purchase",Integer.class)).isZero();}
  @Test void localDeadlineProtectsAccountsWithoutReconciliation(){var entry=billing.create(actor,"PLUS",UUID.randomUUID());paid(entry);billing.refresh(actor,entry.id());db.update("UPDATE user_subscription SET billing_access_until=now()-interval '1 second' WHERE user_id=?",actor);db.update("UPDATE virtual_account SET billing_access_until=now()-interval '1 second' WHERE user_id=?",actor);assertThat(entitlementRows.findByUserId(actor).orElseThrow().effectivePlan()).isEqualTo(SubscriptionPlan.FREE);assertThat(accounts.findSandboxesByUserId(actor)).allMatch(a->!a.isActive());expectStatus(403,()->billing.revenue(actor));}
- @Test void authoritativeVoidedOrderRevokesEvenWhenSubscriptionStillActive()throws Exception{var remote=playResource(actor,"SUBSCRIPTION_STATE_ACTIVE","ACKNOWLEDGEMENT_STATE_ACKNOWLEDGED");when(play.fetch("token")).thenReturn(remote);var entry=billing.verifyPlay(actor,"token","plus");byte[] payload=json.writeValueAsBytes(Map.of("packageName","com.stoxsim.app","voidedPurchaseNotification",Map.of("purchaseToken","token","orderId","GPA.fixture")));byte[] raw=json.writeValueAsBytes(Map.of("message",Map.of("messageId","play_1","data",Base64.getEncoder().encodeToString(payload))));expectStatus(502,()->billing.playNotification(raw));when(play.wasVoided("token","GPA.fixture")).thenReturn(true);billing.playNotification(raw);assertThat(billing.overview(actor).entries().getFirst().status()).isEqualTo("REVOKED");assertThat(entitlementRows.findByUserId(actor).orElseThrow().effectivePlan()).isEqualTo(SubscriptionPlan.FREE);clearInvocations(play);billing.playNotification(raw);verify(play,never()).fetch(anyString());}
+ @Test void authoritativeVoidedOrderRevokesEvenWhenSubscriptionStillActive()throws Exception{var remote=playResource(actor,"SUBSCRIPTION_STATE_ACTIVE","ACKNOWLEDGEMENT_STATE_ACKNOWLEDGED");when(play.fetch("token")).thenReturn(remote);var entry=billing.verifyPlay(actor,"token","plus");byte[] payload=json.writeValueAsBytes(Map.of("packageName","com.stoxsim.app","voidedPurchaseNotification",Map.of("purchaseToken","token","orderId","GPA.fixture","productType",1)));byte[] raw=json.writeValueAsBytes(Map.of("message",Map.of("messageId","play_1","data",Base64.getEncoder().encodeToString(payload))));expectStatus(502,()->billing.playNotification(raw));when(play.wasVoided("token","GPA.fixture")).thenReturn(true);billing.playNotification(raw);assertThat(billing.overview(actor).entries().getFirst().status()).isEqualTo("REVOKED");assertThat(entitlementRows.findByUserId(actor).orElseThrow().effectivePlan()).isEqualTo(SubscriptionPlan.FREE);clearInvocations(play);billing.playNotification(raw);verify(play,never()).fetch(anyString());}
  @Test void publicCallbackIsExactPostAndStillRequiresOidc()throws Exception{var mvc=MockMvcBuilders.webAppContextSetup(context).apply(springSecurity()).build();doThrow(new ResponseStatusException(HttpStatus.UNAUTHORIZED,"Unverified Play notification")).when(notifications).verify("Bearer invalid");mvc.perform(post("/api/v1/billing/play/notifications").header("Authorization","Bearer invalid").content("{}")).andExpect(status().isUnauthorized());verify(notifications).verify("Bearer invalid");mvc.perform(get("/api/v1/billing/play/notifications")).andExpect(status().isUnauthorized());mvc.perform(post("/api/v1/billing/play/verify").content("{}")).andExpect(status().isUnauthorized());mvc.perform(get("/api/v1/billing")).andExpect(status().isUnauthorized());mvc.perform(post("/api/v1/billing/razorpay/webhook").content("{}")).andExpect(status().isUnauthorized());}
  @Test void verifiedGraceUsesTheSameDeadlineForFinwizAndSandboxesWithoutRefillingCredits(){
   var entry=billing.create(actor,"PLUS",UUID.randomUUID());paid(entry);billing.refresh(actor,entry.id());

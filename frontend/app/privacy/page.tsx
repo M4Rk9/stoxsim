@@ -36,6 +36,7 @@ export default function PrivacyPage() {
           <li>Signup categories: broad referral source (direct, search, social, other referral or unknown), device category and email/Google registration method. These categories help compare research and return cohorts. We do not store referring URLs, campaign text or raw user-agent strings in this analytics record.</li>
           <li>Referral rewards record the invite code, qualification status and virtual credits. We use keyed identifiers derived from email and, when available, the Google account identifier to detect repeated referral claims. Inviting learners can see referral statuses and credits. Account identities are available to administrators who review claims.</li>
           <li>Technical data: service logs, request timing, IP-derived security signals and error diagnostics.</li>
+          <li>Subscription data: the plan, provider references, verified payment and refund status, billing dates, and renewal or cancellation status. Google Play purchase credentials are encrypted on the server. Payment providers handle the information you provide at checkout.</li>
           <li>Finwiz reports include the selected answer, your report reason, an account reference and timestamps. Verified StoxSim administrators can review the answer and reason to investigate and improve safety.</li>
           <li>Communications you send to our support or privacy addresses.</li>
         </ul>
@@ -69,6 +70,7 @@ export default function PrivacyPage() {
           We may also disclose information when legally required, to protect users or the service,
           or as part of a business transfer with appropriate safeguards. We do not sell personal data.
         </p>
+        <p>Website subscriptions are processed through Razorpay and Android purchases through Google Play. We and your provider exchange subscription references and status information to verify and manage access. We do not receive or store your payment card number.</p>
         <p>When Finwiz uses an external model, enabled AI providers may receive your question and the context needed to answer it, such as instrument data, educational context or excerpts from a reflection you explicitly choose to share. Depending on configuration, providers may include Google Gemini, Groq, Cloudflare Workers AI and OpenRouter and its model provider. Submitted answer reports are reviewed within StoxSim.</p>
       </section>
       <section>

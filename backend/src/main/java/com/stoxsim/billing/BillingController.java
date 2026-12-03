@@ -26,6 +26,17 @@ public class BillingController {
     @PostMapping("/subscriptions/{id}/refresh") public ResponseEntity<?> refresh(@AuthenticationPrincipal Jwt jwt,@PathVariable UUID id){return ok(billing.refresh(actor(jwt),id));}
     @PostMapping("/subscriptions/{id}/cancel") public ResponseEntity<?> cancel(@AuthenticationPrincipal Jwt jwt,@PathVariable UUID id){return ok(billing.cancel(actor(jwt),id));}
     @PostMapping("/subscriptions/{id}/reconcile") public ResponseEntity<?> reconcile(@AuthenticationPrincipal Jwt jwt,@PathVariable UUID id,@Valid @RequestBody Reconcile body){return ok(billing.reconcile(actor(jwt),id,body.providerReference()));}
+    @PostMapping("/admin/checkouts/{id}/recover")
+    public ResponseEntity<LiveBillingService.Entry> recoverCheckout(@AuthenticationPrincipal Jwt jwt,
+        @PathVariable UUID id, @Valid @RequestBody Reconcile body) {
+        return ok(billing.supportRecover(actor(jwt), id, body.providerReference()));
+    }
+    public record CloseCheckout(@NotNull @AssertTrue Boolean providerChecked) { }
+    @PostMapping("/admin/checkouts/{id}/close-uncreated")
+    public ResponseEntity<LiveBillingService.Entry> closeUncreatedCheckout(@AuthenticationPrincipal Jwt jwt,
+        @PathVariable UUID id, @Valid @RequestBody CloseCheckout body) {
+        return ok(billing.supportCloseUncreated(actor(jwt), id));
+    }
     @PostMapping("/play/verify") public ResponseEntity<?> verify(@AuthenticationPrincipal Jwt jwt,@Valid @RequestBody PlayPurchase body){return ok(billing.verifyPlay(actor(jwt),body.purchaseToken(),body.productId()));}
     @GetMapping("/admin/revenue") public ResponseEntity<?> revenue(@AuthenticationPrincipal Jwt jwt){return ok(billing.revenue(actor(jwt)));}
     @PostMapping("/razorpay/webhook") public ResponseEntity<Void> razorpay(HttpServletRequest request)throws IOException{billing.razorpayWebhook(bytes(request),request.getHeader("X-Razorpay-Signature"),request.getHeader("X-Razorpay-Event-Id"));return ok(null);}
