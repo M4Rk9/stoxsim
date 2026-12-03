@@ -20,7 +20,8 @@ public record SubscriptionResponse(
     List<PlanResponse> plans,
     String notice,
     String billingMode,
-    Instant testAccessUntil
+    Instant testAccessUntil,
+    SubscriptionPlan effectivePlan
 ) {
     public static SubscriptionResponse from(
         UserSubscription subscription,
@@ -47,7 +48,8 @@ public record SubscriptionResponse(
                 : "Paid billing is not enabled. Standard competition capital always remains separate.",
             subscription.isTestBilling() || subscription.isPlayLicenseTest() ? "TEST"
                 : subscription.isLiveBilling() ? "LIVE" : billingEnabled ? "AVAILABLE" : "DISABLED",
-            subscription.isPlayLicenseTest() ? subscription.getBillingAccessUntil() : subscription.getTestAccessUntil()
+            subscription.isPlayLicenseTest() ? subscription.getBillingAccessUntil() : subscription.getTestAccessUntil(),
+            subscription.effectivePlan()
         );
     }
 }

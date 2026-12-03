@@ -129,6 +129,17 @@ jobs:
           python3 deploy/production/render-monitoring-config.py
       - name: Validate production Compose interpolation
         run: docker compose --env-file deploy/production/.env.example -f deploy/production/compose.yml config --quiet
+      - name: Verify production payment controls and backend credential mount
+        run: |
+          docker compose --env-file deploy/production/.env.example -f deploy/production/compose.yml config --format json \
+            | jq -e '.services.backend.environment.STOXSIM_LIVE_PAYMENTS_APPROVED == "false"
+              and .services.backend.environment.STOXSIM_BILLING_LIVE_ENABLED == "false"
+              and .services.backend.environment.STOXSIM_PLAY_BILLING_ENABLED == "false"
+              and .services.backend.environment.STOXSIM_PLAY_CREDENTIALS_FILE == "/run/secrets/play-publisher.json"
+              and any(.services.backend.volumes[]; .target == "/run/secrets/play-publisher.json"
+                and .source == "/dev/null" and .read_only == true and .bind.create_host_path != true)
+              and all(.services.frontend.environment | keys[]; startswith("STOXSIM_PLAY_") == false
+                and startswith("STOXSIM_BILLING_LIVE_") == false)'
       - name: Validate production monitoring network topology
         run: |
           docker compose --env-file deploy/production/.env.example -f deploy/production/compose.yml config --format json \

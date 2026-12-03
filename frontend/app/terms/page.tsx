@@ -12,7 +12,7 @@ export default function TermsPage() {
   return (
     <LegalDocument
       title="Terms of Use"
-      effectiveDate="23 September 2026"
+      effectiveDate="3 December 2026"
       summary="These terms govern access to the StoxSim public beta and its educational paper-trading features."
     >
       <section>
@@ -100,17 +100,26 @@ export default function TermsPage() {
         </p>
       </section>
       <section>
-        <h2>11. Subscription cancellation</h2>
+        <h2>11. Subscriptions, cancellation and refunds</h2>
         <p>
-          Subscription purchases are non-refundable. Cancellation stops future renewals;
-          benefits remain available until the confirmed paid period ends. After expiry,
-          paid sandbox portfolios become read-only and pending sandbox orders are cancelled,
-          releasing reserved virtual cash and shares. Holdings and trading history remain available.
+          Plus and Pro unlock paid practice and education features when your provider verifies the
+          purchase. Website subscriptions are billed through Razorpay monthly for up to 12 billing
+          cycles unless you cancel sooner. Google Play subscriptions renew on the schedule shown
+          in Play checkout until cancelled. Review the price, taxes and billing terms shown by your
+          provider before authorising a purchase. Existing agreements retain their agreed terms.
         </p>
         <p>
-          Live subscription purchases are currently disabled. Administrator test subscriptions
-          use simulated payments. A cancellation awaiting confirmation does not yet confirm
-          that renewal has stopped. Check its status or contact support for help.
+          Manage website renewal in Plans and billing and Android renewal in Google Play.
+          A pending cancellation can still renew. After confirmation, benefits continue through
+          the verified paid period unless access ends earlier due to a refund, revocation or dispute.
+          Once paid access ends, sandbox portfolios are read-only and pending orders in those
+          portfolios are cancelled. Deleting a StoxSim account does not cancel a subscription.
+        </p>
+        <p>
+          Contact <a href="mailto:support.stoxsim@gmail.com">StoxSim support</a> about web invoices,
+          refunds or disputes. Google Play purchases follow the applicable Play refund process.
+          These terms do not limit mandatory consumer rights. A refund and stopping future
+          renewal are separate steps. Check both with the original payment provider.
         </p>
       </section>
     </LegalDocument>

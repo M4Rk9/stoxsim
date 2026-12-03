@@ -125,7 +125,8 @@ internal fun validNewPassword(value: String) = value.length in 8..72 && value.to
 }
 
 @Composable internal fun SubscriptionScreen(state: AppState, createSandbox: () -> Unit,
-    purchase: (android.app.Activity, String) -> Unit = { _, _ -> }, restore: () -> Unit = {}) {
+    purchase: (android.app.Activity, String) -> Unit = { _, _ -> }, restore: () -> Unit = {},
+    refresh: () -> Unit = {}) {
     val user = state.user ?: return
     val context = androidx.compose.ui.platform.LocalContext.current
     val subscription = state.data["subscription"]
@@ -134,12 +135,14 @@ internal fun validNewPassword(value: String) = value.length in 8..72 && value.to
             Text("Use your Google Play license tester account. Continue only when Google Play displays a test purchase and offers a test payment method.")
         }
     }
-    val hasPaidAccess = subscription?.text("plan").orEmpty() !in setOf("", "FREE") &&
-        subscription?.text("status") !in setOf("EXPIRED", "REVOKED")
+    val effectivePlan = subscription?.text("effectivePlan").orEmpty().ifBlank { subscription?.text("plan").orEmpty() }
+    val hasPaidAccess = effectivePlan !in setOf("", "FREE")
+    val history = state.data["billingHistory"]
+    val checkoutBlocked = history?.optBoolean("checkoutBlocked", true) ?: true
     Panel("PLAN & PRACTICE ACCOUNTS", "Your benefits") {
         SectionError(state, "subscription")
         subscription?.let { data ->
-            Text("${data.text("plan")} · ${data.text("status")}", style = MaterialTheme.typography.titleLarge)
+            Text("${effectivePlan.ifBlank { "FREE" }} · current access", style = MaterialTheme.typography.titleLarge)
             if (data.text("currentPeriodEnd").isNotBlank()) ValueRow("Current period ends", time(data.text("currentPeriodEnd")))
             data.optJSONObject("entitlements")?.let { entitlements ->
                 ValueRow("Scenario allowance", entitlements.text("scenarioCredits")); ValueRow("Sandbox portfolios", entitlements.text("maximumSandboxPortfolios"))
@@ -164,7 +167,7 @@ internal fun validNewPassword(value: String) = value.length in 8..72 && value.to
         else if (offer != null) {
             Text(offer.price, style = MaterialTheme.typography.titleLarge); Muted(offer.renewal)
             Button({ (context as? android.app.Activity)?.let { purchase(it, offer.productId) } },
-                enabled = state.billing.available && !state.working && !hasPaidAccess) {
+                enabled = state.billing.available && !state.working && !hasPaidAccess && !checkoutBlocked) {
                 Text(if (BuildConfig.PLAY_LICENSE_TEST) "Open Play test checkout" else "Subscribe with Google Play")
             }
         } else {
@@ -174,8 +177,12 @@ internal fun validNewPassword(value: String) = value.length in 8..72 && value.to
             Muted("Google Play pricing is currently unavailable. No purchase can be made.")
         }
     } }
-    if (hasPaidAccess) Muted("You already have paid benefits. Manage the existing subscription before purchasing another plan.")
+    if (hasPaidAccess || history?.optBoolean("checkoutBlocked") == true) {
+        Muted("Manage your existing subscription or checkout before purchasing another plan.")
+    }
+    SectionError(state, "billingHistory")
     Panel(title = "Manage purchases") {
+        TextButton(refresh, enabled = !state.working) { Text("Refresh billing status") }
         OutlinedButton(restore, enabled = state.billing.available && !state.working) { Text("Restore purchases") }
         TextButton({
             val intent = android.content.Intent(android.content.Intent.ACTION_VIEW,
@@ -185,7 +192,7 @@ internal fun validNewPassword(value: String) = value.length in 8..72 && value.to
         Muted("Restore using the same Google Play and StoxSim accounts used for the purchase. Pending payments do not grant paid benefits.")
         Muted("Deleting your StoxSim account does not cancel Google Play billing. Manage cancellation in Google Play first. Refund requests follow Google Play's refund policy.")
     }
-    val entries = state.data["billingHistory"]?.objects("entries").orEmpty()
+    val entries = history?.objects("entries").orEmpty()
     if (entries.isNotEmpty()) Panel(title = "Billing history") {
         entries.forEach { entry -> ValueRow(entry.text("plan"), entry.text("status")); Muted("${entry.text("provider")} · ${time(entry.text("currentPeriodEnd"))}") }
     }

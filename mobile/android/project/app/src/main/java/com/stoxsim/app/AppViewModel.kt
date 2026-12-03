@@ -898,8 +898,25 @@ internal class AppViewModel(application: Application) : AndroidViewModel(applica
             billing.connect()
         }
     }
-    fun purchase(activity: android.app.Activity, productId: String) {
-        if (mutable.value.user != null && !mutable.value.working) playBilling?.purchase(activity, productId)
+    fun purchase(activity: android.app.Activity, productId: String) = runAction {
+        val owner = mutable.value.user?.id ?: return@runAction
+        val client = playBilling ?: return@runAction
+        // Recheck before opening Play checkout in case the same learner subscribed on the web.
+        val history = api.objectData("billing")
+        if (mutable.value.user?.id != owner || playBilling !== client) return@runAction
+        putData("billingHistory", history)
+        if (history.optBoolean("checkoutBlocked", true)) {
+            mutable.update { it.copy(error = "Manage your existing subscription or checkout before purchasing.") }
+            return@runAction
+        }
+        client.purchase(activity, productId)
+    }
+
+    fun refreshBillingStatus() = runAction {
+        readAccounts()
+        read("subscription", "subscription")
+        read("billingHistory", "billing")
+        connectBilling()
     }
     fun restorePurchases() { if (mutable.value.user != null) playBilling?.restore() }
     private fun verifyPlayPurchase(owner: String, product: String, token: String) {
@@ -907,14 +924,16 @@ internal class AppViewModel(application: Application) : AndroidViewModel(applica
         if (mutable.value.user?.id != owner) return
         val job = viewModelScope.launch {
             try {
-                api.mutate("billing/play/verify", body = JSONObject().put("productId", product).put("purchaseToken", token), expectedUserId = owner)
+                val purchase = api.mutate("billing/play/verify", body = JSONObject().put("productId", product).put("purchaseToken", token), expectedUserId = owner)
                 if (mutable.value.user?.id == owner && playBilling === billing) {
                     val user = api.currentUser()
                     val subscription = api.objectData("subscription")
                     val history = api.objectData("billing")
                     if (mutable.value.user?.id == owner && user.id == owner && playBilling === billing) {
                         mutable.update { it.copy(user = user, data = it.data + ("subscription" to subscription) + ("billingHistory" to history)) }
-                        billing.verificationFinished(token, true)
+                        val activeAccess = purchase.text("accessUntil").isNotBlank() &&
+                            subscription.text("effectivePlan") == purchase.text("plan")
+                        billing.verificationFinished(token, success = true, activeAccess = activeAccess)
                     }
                 }
             } catch (cancelled: CancellationException) { throw cancelled }

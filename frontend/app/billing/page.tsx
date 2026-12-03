@@ -5,9 +5,9 @@ import shell from "../learn/learn.module.css";
 import styles from "../components/LearnerExperience.module.css";
 
 type Plan = "FREE" | "PLUS" | "PRO";
-interface Catalog { plan: Plan; plans: Array<{ plan: Plan; displayName: string; monthlyPriceInr: number; entitlements: { finwizDescription?: string; finwizTier: string; analyticsTier: string; scenarioCredits: number } }> }
-interface Entry { id: string; provider: "RAZORPAY" | "GOOGLE_PLAY"; plan: Plan; status: string; currentPeriodEnd: string | null; accessUntil: string | null; cancellationStatus: string; providerReference: string | null; managementUrl: string | null }
-interface Overview { enabled: boolean; razorpayEnabled: boolean; googlePlayEnabled: boolean; keyId: string | null; entries: Entry[] }
+interface Catalog { plan: Plan; effectivePlan?: Plan; plans: Array<{ plan: Plan; displayName: string; monthlyPriceInr: number; entitlements: { finwizDescription?: string; finwizTier: string; analyticsTier: string; scenarioCredits: number } }> }
+interface Entry { id: string; provider: "RAZORPAY" | "GOOGLE_PLAY"; plan: Plan; status: string; currentPeriodEnd: string | null; accessUntil: string | null; cancellationStatus: string; providerReference: string | null; managementUrl: string | null; canReopen?: boolean; canCancel?: boolean }
+interface Overview { enabled: boolean; razorpayEnabled: boolean; googlePlayEnabled: boolean; keyId: string | null; entries: Entry[]; checkoutBlocked?: boolean; razorpayBillingCycles?: number }
 let scriptPromise: Promise<void> | null = null;
 function loadCheckout() {
   if (window.Razorpay) return Promise.resolve();
@@ -23,8 +23,16 @@ function loadCheckout() {
 function playManagement(value: string | null) {
   try { const url = new URL(value ?? ""); return url.origin === "https://play.google.com" && url.pathname === "/store/account/subscriptions" && !url.username && !url.password ? url.href : null; } catch { return null; }
 }
-const terminal = new Set(["CANCELLED", "COMPLETED", "EXPIRED", "REVOKED", "REFUNDED"]);
+const terminal = new Set(["CANCELED", "CANCELLED", "COMPLETED", "EXPIRED", "REVOKED", "REFUNDED"]);
 const label = (value: string) => value.toLowerCase().replaceAll("_", " ");
+function canReopen(item: Entry) {
+  return item.provider === "RAZORPAY" && Boolean(item.providerReference) && (item.canReopen ??
+    (item.cancellationStatus === "NONE" && ["CREATED", "CREATING", "AUTHENTICATED", "PENDING"].includes(item.status.toUpperCase())));
+}
+function canCancel(item: Entry) {
+  return item.provider === "RAZORPAY" && Boolean(item.providerReference) && (item.canCancel ??
+    (item.cancellationStatus !== "CONFIRMED" && !terminal.has(item.status.toUpperCase())));
+}
 
 export default function BillingPage() {
   const [data, setData] = useState<Overview | null>(null), [catalog, setCatalog] = useState<Catalog | null>(null);
@@ -41,7 +49,9 @@ export default function BillingPage() {
   }
   useEffect(() => { void act(load); }, []);
   const ready = data?.enabled && data.razorpayEnabled && Boolean(data.keyId);
-  const openEntry = data?.entries.some(item => !terminal.has(item.status.toUpperCase()));
+  const openEntry = data?.checkoutBlocked ?? data?.entries.some(item => !terminal.has(item.status.toUpperCase()));
+  const currentPlan = catalog?.effectivePlan ?? catalog?.plan;
+  const cycles = data?.razorpayBillingCycles ?? 12;
   const testMode = data?.keyId?.startsWith("rzp_test_");
   function storageKey(plan: Plan) {
     const owner = session()?.user.id;
@@ -49,25 +59,36 @@ export default function BillingPage() {
     return `stoxsim-checkout:${owner}:${plan}`;
   }
   async function open(item: Entry) {
-    if (!ready || !data?.keyId || !/^rzp_(test|live)_/.test(data.keyId) || item.provider !== "RAZORPAY" || !item.providerReference || !consent) throw new Error("Checkout is unavailable. Reload billing before retrying.");
+    if (!ready || !data?.keyId || !/^rzp_(test|live)_/.test(data.keyId) || !canReopen(item) || !item.providerReference || !consent) throw new Error("Checkout is unavailable. Reload billing before retrying.");
+    const owner = session()?.user.id;
     await loadCheckout();
+    if (!owner || session()?.user.id !== owner) throw new Error("Your account changed. Reopen billing.");
     if (!window.Razorpay) throw new Error("Checkout is unavailable.");
-    const checkout = new window.Razorpay({ key: data.keyId, subscription_id: item.providerReference, name: "StoxSim", description: `${item.plan} monthly subscription${testMode ? " — test mode" : ""}`,
+    const checkout = new window.Razorpay({ key: data.keyId, subscription_id: item.providerReference, name: "StoxSim", description: `${item.plan} · up to ${cycles} monthly charges${testMode ? " — test mode" : ""}`,
       handler: () => {
+        if (session()?.user.id !== owner) return;
         setNotice("Checkout returned. Verifying your subscription with the provider…");
-        void act(async () => { await authenticatedRequest(`billing/subscriptions/${item.id}/refresh`, { method: "POST" }); await load(); setNotice("Provider status refreshed. Paid access follows the verified subscription status below."); });
+        void act(async () => { await authenticatedRequest(`billing/subscriptions/${item.id}/refresh`, { method: "POST" }, owner); await load(); setNotice("Provider status refreshed. Paid access follows the verified subscription status below."); });
       }, modal: { ondismiss: () => setNotice("Checkout closed. Your attempt is preserved; refresh status or reopen it when ready.") } });
     checkout.on("payment.failed", () => setError("The payment was not completed. Refresh the provider status before retrying.")); checkout.open();
   }
   async function create(plan: Plan) {
-    if (!ready || !consent || plan === "FREE") return;
-    const key = storageKey(plan), existing = sessionStorage.getItem(key);
+    if (!ready || !consent || openEntry || plan === "FREE") return;
+    const key = storageKey(plan), owner = session()?.user.id, existing = sessionStorage.getItem(key);
     const requestKey = existing && /^[0-9a-f-]{36}$/i.test(existing) ? existing : crypto.randomUUID();
     sessionStorage.setItem(key, requestKey);
-    const item = await authenticatedRequest<Entry>("billing/subscriptions", { method: "POST", body: JSON.stringify({ plan, requestKey }) });
-    await load();
+    let item: Entry;
+    try {
+      item = await authenticatedRequest<Entry>("billing/subscriptions", {
+        method: "POST", body: JSON.stringify({ plan, requestKey }),
+      }, owner);
+    } finally {
+      // An uncertain provider response may have created a reservation. Reload before another attempt.
+      if (session()?.user.id === owner) await load().catch(() => undefined);
+    }
+    if (session()?.user.id !== owner) return;
     if (terminal.has(item.status.toUpperCase())) { sessionStorage.removeItem(key); setNotice("Your previous attempt is closed. Review the plans before starting a new checkout."); }
-    else if (item.providerReference) await open(item);
+    else if (canReopen(item)) await open(item);
     else setNotice("Checkout creation is awaiting provider verification. Keep this attempt; do not start another subscription.");
   }
   return <main className={shell.shell} id="main-content" tabIndex={-1} aria-busy={busy}>
@@ -76,7 +97,7 @@ export default function BillingPage() {
     {busy && <p role="status">Loading billing…</p>}
     <div className={styles.card}><button className={styles.secondary} disabled={busy} onClick={() => void act(load)}>Reload billing</button>
       {data && !ready && <p role="status">Website subscriptions are not available yet. Existing subscription access remains managed by the server.</p>}
-      {ready && <><p>Plans renew monthly until cancelled. Review the final amount, applicable taxes and payment schedule in checkout. Manage renewal below, and read the <a href="/terms">Terms</a> before purchasing.</p>
+      {ready && <><p>Website plans bill monthly for up to {cycles} cycles. You can cancel future renewals. Review the total, applicable taxes and payment schedule before authorising. Read the <a href="/terms">Terms</a> before purchasing.</p>
         {testMode && <p role="status">Test mode — use test payment details. No real charge.</p>}
         <label className={styles.check}><input type="checkbox" checked={consent} onChange={e => setConsent(e.target.checked)} />I have reviewed the monthly renewal terms and want to continue to provider checkout.</label></>}
       {openEntry && <p>You already have an open subscription or checkout. Manage it below before starting another.</p>}
@@ -84,7 +105,7 @@ export default function BillingPage() {
     {catalog && <section className={shell.grid} id="compare-plans" aria-label="Compare plans">{catalog.plans.map(plan => <article className={`${styles.card} ${styles.planCard}`} key={plan.plan}>
       <h2>{plan.displayName}</h2><strong>{`₹${plan.monthlyPriceInr}/month`}</strong>
       <ul><li>{plan.entitlements.finwizDescription ?? `${label(plan.entitlements.finwizTier)} Finwiz explanations`}</li><li>{label(plan.entitlements.analyticsTier)} analytics</li><li>{plan.entitlements.scenarioCredits} Scenario Lab credits{plan.plan !== "FREE" ? " per renewal" : ""}</li></ul>
-      {plan.plan === catalog.plan ? <p className={styles.badge}>Current plan</p> : plan.plan !== "FREE" && <button disabled={busy || !ready || !consent || openEntry} onClick={() => void act(() => create(plan.plan))}>Choose {plan.displayName}</button>}
+      {plan.plan === currentPlan ? <p className={styles.badge}>Current plan</p> : plan.plan !== "FREE" && <button disabled={busy || !ready || !consent || openEntry} onClick={() => void act(() => create(plan.plan))}>Choose {plan.displayName}</button>}
     </article>)}</section>}
     <section className={styles.card} id="billing-history" aria-label="Billing history"><h2>Subscription history</h2>
       {data && !data.entries.length && <p>No subscription records yet.</p>}
@@ -94,10 +115,12 @@ export default function BillingPage() {
         {item.currentPeriodEnd && <p>Current period ends: {new Date(item.currentPeriodEnd).toLocaleString()}</p>}
         {item.cancellationStatus === "REQUESTED" && <p role="alert">Cancellation is awaiting provider confirmation. Renewal may still occur. Refresh status or retry cancellation.</p>}
         {item.cancellationStatus === "CONFIRMED" && <p role="status">Renewal cancellation confirmed. Access follows the verified end date above.</p>}
-        {!item.providerReference && !terminal.has(item.status.toUpperCase()) && <p>Awaiting provider verification. Your checkout attempt is preserved.</p>}
+        {item.provider === "RAZORPAY" && !item.providerReference && !terminal.has(item.status.toUpperCase()) && <p>
+          Awaiting provider verification. For help recovering this checkout, contact support with reference <code>{item.id}</code>.
+        </p>}
         <div className={styles.actions}><button className={styles.secondary} disabled={busy} onClick={() => void act(async () => { await authenticatedRequest(`billing/subscriptions/${item.id}/refresh`, { method: "POST" }); await load(); })}>Refresh status<span className={styles.srOnly}> for {item.plan}</span></button>
-          {item.provider === "RAZORPAY" && item.providerReference && ["CREATED", "AUTHENTICATED"].includes(item.status.toUpperCase()) && <button disabled={busy || !ready || !consent} onClick={() => void act(() => open(item))}>Reopen checkout</button>}
-          {item.provider === "RAZORPAY" && item.providerReference && item.cancellationStatus !== "CONFIRMED" && !terminal.has(item.status.toUpperCase()) && <button className={styles.secondary} disabled={busy} onClick={() => {
+          {canReopen(item) && <button disabled={busy || !ready || !consent} onClick={() => void act(() => open(item))}>Reopen checkout</button>}
+          {canCancel(item) && <button className={styles.secondary} disabled={busy} onClick={() => {
             if (window.confirm("Cancel renewal? Review the provider confirmation and access end date after this request.")) void act(async () => { await authenticatedRequest(`billing/subscriptions/${item.id}/cancel`, { method: "POST" }); await load(); });
           }}>{item.cancellationStatus === "REQUESTED" ? "Retry cancellation" : "Cancel renewal"}</button>}
           {item.provider === "GOOGLE_PLAY" && playManagement(item.managementUrl) && <a href={playManagement(item.managementUrl)!} target="_blank" rel="noopener noreferrer">Manage in Google Play ↗</a>}

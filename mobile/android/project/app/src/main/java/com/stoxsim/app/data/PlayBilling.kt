@@ -137,10 +137,14 @@ internal class PlayBilling(context: Context, private val owner: String, private 
         emit(state.copy(message = "Verifying your subscription with StoxSim…"))
         verify(owner, purchase.products.single(), purchase.purchaseToken)
     }
-    fun verificationFinished(token: String, success: Boolean) {
+    fun verificationFinished(token: String, success: Boolean, activeAccess: Boolean = false) {
         submitted.remove(token)
-        emit(state.copy(message = if (success) "Purchase verified. Your current benefits are shown below."
-            else "Purchase verification is incomplete. Reconnect and use Restore purchases; do not purchase again."))
+        val message = when {
+            !success -> "Purchase verification is incomplete. Reconnect and use Restore purchases; do not purchase again."
+            activeAccess -> "Purchase verified. Your paid benefits are shown below."
+            else -> "Google Play status refreshed. This purchase does not currently grant paid access."
+        }
+        emit(state.copy(message = message))
     }
     private fun handleResult(result: BillingResult) {
         emit(state.copy(loading = false, message = if (result.responseCode == BillingClient.BillingResponseCode.USER_CANCELED)

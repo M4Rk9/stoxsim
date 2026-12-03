@@ -14,12 +14,13 @@ import tools.jackson.databind.ObjectMapper;
 
 @Component
 public class RazorpayLiveClient {
+    public static final int BILLING_CYCLES = 12;
     private final BillingConfig config;private final ObjectMapper json;private final BillingHttp http;
     public RazorpayLiveClient(BillingConfig config,ObjectMapper json,BillingHttp http){this.config=config;this.json=json;this.http=http;}
     public void validatePlan(String plan){var p=request("GET","/plans/"+id(config.razorpayPlan(plan),"plan"),null);
         if(!p.path("id").asText().equals(config.razorpayPlan(plan))||!p.path("period").asText().equals("monthly")||p.path("interval").asInt()!=1
             ||!p.path("item").path("currency").asText().equals("INR")||p.path("item").path("amount").asInt()!=SubscriptionPlan.valueOf(plan).monthlyPricePaise())throw BillingHttp.unavailable();}
-    public JsonNode create(String plan,UUID reference){return request("POST","/subscriptions",Map.of("plan_id",config.razorpayPlan(plan),"quantity",1,"total_count",12,"customer_notify",true,"notes",Map.of("stoxsim_billing_reference",reference.toString())));}
+    public JsonNode create(String plan,UUID reference){return request("POST","/subscriptions",Map.of("plan_id",config.razorpayPlan(plan),"quantity",1,"total_count",BILLING_CYCLES,"customer_notify",true,"notes",Map.of("stoxsim_billing_reference",reference.toString())));}
     public JsonNode fetch(String id){return request("GET","/subscriptions/"+id(id,"sub"),null);}
     public JsonNode cancel(String id,boolean atEnd){return request("POST","/subscriptions/"+id(id,"sub")+"/cancel",Map.of("cancel_at_cycle_end",atEnd));}
     public JsonNode invoices(String id){return request("GET","/invoices?subscription_id="+id(id,"sub")+"&count=100",null);}

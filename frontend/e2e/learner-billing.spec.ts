@@ -54,6 +54,31 @@ test("pending creation prevents duplicate checkout and unsafe management links s
   await page.route("**/api/v1/billing", route => respond(route, { enabled: true, razorpayEnabled: true, googlePlayEnabled: true, keyId: "rzp_test_fixture", entries: [{ ...entry, status: "CREATING", providerReference: null }, { ...entry, id: "other", provider: "GOOGLE_PLAY", managementUrl: "https://evil.example/" }] }));
   await page.goto("/billing"); await page.getByRole("checkbox").check();
   await expect(page.getByRole("button", { name: "Choose Plus", exact: true })).toBeDisabled();
-  await expect(page.getByText("Awaiting provider verification. Your checkout attempt is preserved.")).toBeVisible();
+  await expect(page.getByText(/Awaiting provider verification\. For help recovering this checkout/)).toBeVisible();
   await expect(page.getByRole("link", { name: "Manage in Google Play" })).toHaveCount(0);
+});
+
+test("cancelled history permits a new checkout and recoverable pending checkout can reopen", async ({ page }) => {
+  await signedIn(page);
+  let blocked = false;
+  await page.route("**/api/v1/subscription", route => respond(route, { ...catalog, plan: "PLUS", effectivePlan: "FREE" }));
+  await page.route("**/api/v1/billing", route => respond(route, {
+    enabled: true, razorpayEnabled: true, googlePlayEnabled: false, keyId: "rzp_test_fixture",
+    checkoutBlocked: blocked, razorpayBillingCycles: 12,
+    entries: blocked ? [{ ...entry, status: "PENDING", canReopen: true, canCancel: true }]
+      : [{ ...entry, status: "CANCELED", canReopen: false, canCancel: false }],
+  }));
+  await page.route("https://checkout.razorpay.com/v1/checkout.js", route => route.fulfill({
+    contentType: "application/javascript",
+    body: 'window.Razorpay = class { constructor(options) { this.options=options; } on() {} open() { window.checkoutOpened = this.options.subscription_id; } };',
+  }));
+  await page.goto("/billing");
+  await expect(page.getByText(/up to 12 cycles/)).toBeVisible();
+  await page.getByRole("checkbox").check();
+  await expect(page.getByRole("button", { name: "Choose Plus", exact: true })).toBeEnabled();
+  blocked = true;
+  await page.getByRole("button", { name: "Reload billing" }).click();
+  await expect(page.getByRole("button", { name: "Choose Plus", exact: true })).toBeDisabled();
+  await page.getByRole("button", { name: "Reopen checkout", exact: true }).click();
+  await expect.poll(() => page.evaluate(() => Reflect.get(window, "checkoutOpened"))).toBe("sub_fixture");
 });
