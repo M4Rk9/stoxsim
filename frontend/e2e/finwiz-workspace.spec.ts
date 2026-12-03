@@ -1,11 +1,11 @@
 import { test, expect, type Page } from "@playwright/test";
-async function setup(page: Page) {
+async function setup(page: Page, reportReceipt?: string) {
   await page.addInitScript(() => {
     if (!sessionStorage.getItem("stoxsim-session")) sessionStorage.setItem("stoxsim-session", JSON.stringify({ accessToken:"fixture",user:{id:"learner",displayName:"Learner",email:"learner@example.test"} }));
   });
   await page.route("**/api/v1/finwiz/ask", route => {
     const options = route.request().method() === "OPTIONS";
-    return route.fulfill({status:options ? 204 : 200,headers:{"Content-Type":"application/json","Access-Control-Allow-Origin":route.request().headers().origin ?? "http://localhost:3000","Access-Control-Allow-Credentials":"true","Access-Control-Allow-Headers":"authorization,content-type","Access-Control-Allow-Methods":"POST,OPTIONS"},body:options ? undefined : JSON.stringify({ answer:"A share represents ownership.",suggestedQuestions:["What is diversification?"],disclaimer:"Educational only.",groundedInStoxSimData:false })});
+    return route.fulfill({status:options ? 204 : 200,headers:{"Content-Type":"application/json","Access-Control-Allow-Origin":route.request().headers().origin ?? "http://localhost:3000","Access-Control-Allow-Credentials":"true","Access-Control-Allow-Headers":"authorization,content-type","Access-Control-Allow-Methods":"POST,OPTIONS"},body:options ? undefined : JSON.stringify({ answer:"A share represents ownership.",suggestedQuestions:["What is diversification?"],disclaimer:"Educational only.",groundedInStoxSimData:false, reportReceipt })});
   });
 }
 test("Finwiz retains account-separated device history and Learn owns its map", async ({ page }) => {
@@ -163,4 +163,28 @@ test("source-checked answers link verified sources and follow-ups send only a le
   await expect.poll(() => requests.length).toBe(2);
   expect(requests[1]).toMatchObject({ question: "Give me an example.", learningReference: "price-earnings" });
   expect(JSON.stringify(requests[1])).not.toContain("What is P/E?");
+});
+
+test("Finwiz reports only the selected answer after confirmation", async ({ page }) => {
+  const reportReceipt = "generated-answer-receipt";
+  await setup(page, reportReceipt);
+  let submitted: unknown;
+  await page.route("**/api/v1/finwiz/reports", route => {
+    if (route.request().method() === "POST") submitted = route.request().postDataJSON();
+    return route.fulfill({ status: 204, headers: {
+      "Access-Control-Allow-Origin": route.request().headers().origin ?? "http://localhost:3000",
+      "Access-Control-Allow-Credentials": "true",
+      "Access-Control-Allow-Headers": "authorization,content-type",
+      "Access-Control-Allow-Methods": "POST,OPTIONS",
+    } });
+  });
+  await page.goto("/finwiz");
+  await page.getByLabel("Your question").fill("My private question");
+  await page.getByRole("button", { name: "Ask Finwiz", exact: true }).click();
+  await page.getByRole("button", { name: "Report answer", exact: true }).click();
+  expect(submitted).toBeUndefined();
+  await page.getByLabel("Reason", { exact: true }).selectOption("MISLEADING");
+  await page.getByRole("button", { name: "Send report", exact: true }).click();
+  await expect(page.getByText("Answer reported. Thank you.")).toBeVisible();
+  expect(submitted).toEqual({ receipt: reportReceipt, answer: "A share represents ownership.", reason: "MISLEADING" });
 });

@@ -13,7 +13,7 @@ export default function PrivacyPage() {
     <LegalDocument
       title="Privacy Notice"
       summary="This notice explains what personal data StoxSim handles, why it is needed, and the choices available to you."
-      effectiveDate="15 November 2026"
+      effectiveDate="3 December 2026"
     >
       <section>
         <h2>1. Who is responsible</h2>
@@ -36,6 +36,7 @@ export default function PrivacyPage() {
           <li>Signup categories: broad referral source (direct, search, social, other referral or unknown), device category and email/Google registration method. These categories help compare research and return cohorts. We do not store referring URLs, campaign text or raw user-agent strings in this analytics record.</li>
           <li>Referral rewards record the invite code, qualification status and virtual credits. We use keyed identifiers derived from email and, when available, the Google account identifier to detect repeated referral claims. Inviting learners can see referral statuses and credits. Account identities are available to administrators who review claims.</li>
           <li>Technical data: service logs, request timing, IP-derived security signals and error diagnostics.</li>
+          <li>Finwiz reports include the selected answer, your report reason, an account reference and timestamps. Verified StoxSim administrators can review the answer and reason to investigate and improve safety.</li>
           <li>Communications you send to our support or privacy addresses.</li>
         </ul>
         <p>We do not ask for brokerage credentials, bank details or payment-card data.</p>
@@ -68,6 +69,7 @@ export default function PrivacyPage() {
           We may also disclose information when legally required, to protect users or the service,
           or as part of a business transfer with appropriate safeguards. We do not sell personal data.
         </p>
+        <p>When Finwiz uses an external model, enabled AI providers may receive your question and the context needed to answer it, such as instrument data, educational context or excerpts from a reflection you explicitly choose to share. Depending on configuration, providers may include Google Gemini, Groq, Cloudflare Workers AI and OpenRouter and its model provider. Submitted answer reports are reviewed within StoxSim.</p>
       </section>
       <section>
         <h2>5. International processing</h2>
@@ -82,6 +84,7 @@ export default function PrivacyPage() {
           Signup categories remain with your account, are included in your export and are deleted with your account. Product activity covers the latest 180 UTC dates and is removed in scheduled batches after expiry. It is included in your account export and deleted with your account.
           Campus requests and entries are included in your export and removed when you delete your account. You can cancel pending requests, leave your institution or withdraw from a competition; withdrawal is final for that competition. Withdrawn entry baselines remain stored while your account exists to prevent re-entry resets. Campus moderation actions remain with account references cleared on deletion.
           Referral fraud-prevention identifiers expire after 180 days. Deleting an account clears its referral code and account links. Opaque transaction and account references, timestamps and signed reward amounts are retained for ledger reconciliation.
+          Finwiz reports are included in your account export for 90 days. They are removed by a scheduled cleanup after that period or when you delete your account.
           Account and simulator data is kept while your account is active. Security and backup
           records may remain for a limited period after deletion to protect the service and meet
           legal requirements. Passwords are stored as hashes, refresh tokens are hashed and rotated,

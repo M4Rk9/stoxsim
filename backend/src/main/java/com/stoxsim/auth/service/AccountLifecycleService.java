@@ -228,6 +228,16 @@ public class AccountLifecycleService {
             """, userId));
         export.put("derivativesBaskets", jdbcTemplate.queryForList(
             "SELECT id,request_key,filled_at FROM derivative_basket WHERE user_id=? ORDER BY filled_at,id", userId));
+        export.put("derivativesPendingOrders", jdbcTemplate.queryForList("""
+            SELECT o.id,c.symbol,c.provider_key,c.expiry,c.kind AS contract_kind,c.lot_size,
+                   o.action,o.lots,o.kind AS order_kind,o.threshold,o.status,o.created_at,o.updated_at
+            FROM derivative_pending_order o JOIN derivative_contract c ON c.id=o.contract_id
+            WHERE o.user_id=? ORDER BY o.created_at,o.id
+            """, userId));
+        export.put("finwizAnswerReports", jdbcTemplate.queryForList("""
+            SELECT id,answer,reason,created_at,reviewed_at FROM finwiz_answer_report
+            WHERE user_id=? AND created_at>now()-interval '90 days' ORDER BY created_at,id
+            """, userId));
         export.put("derivativesFills", jdbcTemplate.queryForList("""
             SELECT c.symbol,c.provider_key,c.expiry,c.kind,c.lot_size,f.action,f.lots,f.price,f.cash_change,f.realized_pnl,f.filled_at,f.basket_id
             FROM derivative_fill f JOIN derivative_contract c ON c.id=f.contract_id

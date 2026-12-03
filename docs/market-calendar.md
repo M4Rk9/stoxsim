@@ -3,7 +3,8 @@
 ## Calendar coverage and maintenance
 
 `backend/src/main/resources/market-calendar.properties` is the reviewed, versioned
-calendar. India coverage is **1 January–31 December 2026**; the US core-session
+calendar. India coverage is **1 January 2026–1 March 2027**, with an interim
+schedule from 1 January 2027; the US core-session
 model covers **1 January 2026–31 December 2027**.
 It is deliberately not an annual recurrence rule: exchange amendments, exceptional
 closures and weekend trading sessions can differ from a public-holiday calendar.
@@ -25,8 +26,7 @@ The ten closures include observed Juneteenth (18 June), Independence Day (5 July
 and Christmas (24 December). The sole early close is 26 November at 13:00 ET, with
 the late session ending at 17:00. 23 and 31 December retain normal hours. These
 reviewed dates extend StoxSim's shared US cash-session model, not futures/options
-or overnight trading. India 2027 remains unverified; no festival-date guesses or
-automatic weekday extension have been added.
+or overnight trading.
 
 India instruments use Asia/Kolkata; US instruments use America/New_York, including
 DST. NSE/BSE share the India cash-session model; NASDAQ, NYSE, NYSE_ARCA, AMEX and
@@ -69,8 +69,14 @@ workflow never extends coverage, edits dates, or places orders.
 
 ### India 2027 rollover review
 
-Reviewed on 1 December 2026. Verified India coverage runs through 31 December
-2026. The following dates are a review checklist for the 2027 exchange notices.
+The interim NSE/BSE schedule covers **1 January through 1 March 2027, inclusive**.
+It closes on **26 January (Republic Day)** and weekends, and uses the standard
+session on other weekdays. This is a StoxSim interim schedule based on the
+supplied candidate dates, pending official exchange confirmation. No special
+session is assumed. Trading fails closed starting **2 March 2027** until the
+bundled coverage is extended. Review exchange notices for changes or special
+sessions before relying on the interim schedule. The following dates are a
+checklist for the official 2027 notices.
 The [NSE holiday page](https://www.nseindia.in/resources/exchange-communication-holidays),
 [BSE holiday page](https://www.bseindia.com/static/markets/marketinfo/listholi.aspx)
 and subsequent exchange circulars are the sources for the deployed calendar.

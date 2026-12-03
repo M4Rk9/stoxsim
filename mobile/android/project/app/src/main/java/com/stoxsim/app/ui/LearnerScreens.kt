@@ -128,7 +128,7 @@ import org.json.JSONObject
 }
 
 @Composable internal fun ReflectionsScreen(state: AppState, save: (String?, JSONObject) -> Unit,
-    delete: (String) -> Unit, link: (String, String) -> Unit, assist: (String, Boolean) -> Unit, clearAnswer: () -> Unit) {
+    delete: (String) -> Unit, link: (String, String) -> Unit, assist: (String, Boolean) -> Unit, clearAnswer: () -> Unit, report: FinwizReportSender? = null) {
     // Private text deliberately stays out of saved instance state and disk caches.
     var editing by remember(state.user?.id) { mutableStateOf<JSONObject?>(null) }
     var creating by remember(state.user?.id) { mutableStateOf(false) }
@@ -191,6 +191,7 @@ import org.json.JSONObject
     state.data["reflectionAssistance"]?.let { answer -> Panel(title = "Finwiz reflection assistance") {
         FinwizAnswer(answer.text("answer")); Muted(answer.text("disclaimer"))
         Muted("${answer.text("provider")} · ${time(answer.text("generatedAt"))}")
+        ReportFinwizAnswer(state.user?.id, answer.text("reportReceipt"), answer.text("answer"), report)
         TextButton(clearAnswer) { Text("Dismiss answer") }
     } }
     if (creating) ReflectionEditor(state.user?.id.orEmpty(), editing, state.working, state.error,

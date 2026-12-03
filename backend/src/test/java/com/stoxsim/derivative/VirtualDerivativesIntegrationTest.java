@@ -120,6 +120,15 @@ class VirtualDerivativesIntegrationTest {
         pending.process(user,order.id()); pending.process(user,order.id());
         assertThat(db.queryForObject("SELECT count(*) FROM derivative_fill",Integer.class)).isEqualTo(1);
         assertThat(db.queryForObject("SELECT status FROM derivative_pending_order WHERE id=?",String.class,order.id())).isEqualTo("FILLED");
+        var ownerExport = (List<?>) lifecycle.exportAccount(user).get("derivativesPendingOrders");
+        var otherExport = (List<?>) lifecycle.exportAccount(other).get("derivativesPendingOrders");
+        assertThat(ownerExport).hasSize(1);
+        assertThat(ownerExport.getFirst()).isInstanceOfSatisfying(Map.class, row -> {
+            assertThat(row.get("id")).isEqualTo(order.id());
+            assertThat(row.get("status")).isEqualTo("FILLED");
+            assertThat(row.get("request_key")).isNull();
+        });
+        assertThat(otherExport).isEmpty();
     }
     @Test
     void stopFillCancelsCompanionTargetAndManualCloseCancelsStops() throws Exception {

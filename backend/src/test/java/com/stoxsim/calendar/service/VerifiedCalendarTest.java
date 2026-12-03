@@ -60,16 +60,26 @@ class VerifiedCalendarTest {
         assertThat(service("2026-03-06T14:30:00Z").current(MarketExchange.NASDAQ).executable()).isTrue();
         assertThat(service("2026-03-09T13:30:00Z").current(MarketExchange.NASDAQ).executable()).isTrue();
     }
-    @Test void uncoveredYearsAndYearEndQueueFailClosedWithoutThrowing() {
-        var snapshot=service("2027-01-04T06:00:00Z").current(MarketExchange.NSE);
+    @Test void interimIndiaCoverageHandlesHolidayWeekendAndMarchBoundary() {
+        for (var exchange : new MarketExchange[]{MarketExchange.NSE, MarketExchange.BSE}) {
+            assertThat(service("2027-01-04T06:00:00Z").current(exchange).executable()).isTrue();
+            assertThat(service("2027-01-26T06:00:00Z").current(exchange).phase()).isEqualTo(MarketPhase.HOLIDAY);
+            assertThat(service("2027-01-26T06:00:00Z").current(exchange).orderDate()).isEqualTo(LocalDate.of(2027,1,27));
+            assertThat(service("2027-02-28T06:00:00Z").current(exchange).executable()).isFalse();
+            assertThat(service("2027-03-01T06:00:00Z").current(exchange).executable()).isTrue();
+        }
+    }
+
+    @Test void uncoveredDatesAndFinalSessionQueueFailClosedWithoutThrowing() {
+        var snapshot=service("2027-03-02T06:00:00Z").current(MarketExchange.NSE);
         assertThat(snapshot.phase()).isEqualTo(MarketPhase.CALENDAR_UNAVAILABLE);
         assertThat(snapshot.allowsOrderEntry()).isFalse();
         assertThat(snapshot.nextTransition()).isNull();
         assertThat(snapshot.orderDate()).isNull();
-        assertThat(service("2026-12-31T11:00:00Z").current(MarketExchange.NSE).allowsOrderEntry()).isFalse();
+        assertThat(service("2027-03-01T11:00:00Z").current(MarketExchange.NSE).allowsOrderEntry()).isFalse();
     }
 
-    @Test void published2027UsClosuresApplyWithoutExtendingIndiaCoverage() {
+    @Test void published2027UsClosuresApplyIndependentlyOfIndia() {
         var sessions = service("2027-01-04T15:00:00Z");
         for (var exchange : new MarketExchange[]{MarketExchange.NASDAQ, MarketExchange.NYSE, MarketExchange.NYSE_ARCA, MarketExchange.AMEX, MarketExchange.CBOE}) {
             for (var date : new String[]{"2027-01-01", "2027-01-18", "2027-02-15", "2027-03-26", "2027-05-31",
@@ -81,7 +91,7 @@ class VerifiedCalendarTest {
             assertThat(service("2027-12-31T20:00:00Z").current(exchange).executable()).isTrue();
             assertThat(service("2028-01-03T15:00:00Z").current(exchange).phase()).isEqualTo(MarketPhase.CALENDAR_UNAVAILABLE);
         }
-        assertThat(sessions.current(MarketExchange.NSE).phase()).isEqualTo(MarketPhase.CALENDAR_UNAVAILABLE);
+        assertThat(service("2027-03-02T06:00:00Z").current(MarketExchange.NSE).phase()).isEqualTo(MarketPhase.CALENDAR_UNAVAILABLE);
         assertThat(service("2026-12-31T22:00:00Z").current(MarketExchange.NYSE).orderDate()).isEqualTo(LocalDate.of(2027, 1, 4));
     }
 

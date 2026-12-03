@@ -11,6 +11,8 @@ import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Map;
+import tools.jackson.databind.ObjectMapper;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -52,6 +54,7 @@ class DecisionReflectionIntegrationTest {
     @Autowired PaperOrderRepository orders;
     @Autowired ReflectionService reflections;
     @Autowired JdbcTemplate db;
+    @Autowired ObjectMapper json;
     @Autowired WebApplicationContext context;
     @MockitoBean FinwizService finwiz;
     AppUser user, other;
@@ -103,6 +106,48 @@ class DecisionReflectionIntegrationTest {
         mvc.perform(post(path).with(jwt().jwt(j -> j.subject(user.getId().toString())))
             .contentType("application/json").content("{\"consent\":false}")).andExpect(status().isBadRequest());
         verifyNoMoreInteractions(finwiz);
+    }
+
+    @Test void generatedAnswerCanBeReportedOnceAndOnlyVerifiedAdminsCanReviewIt() throws Exception {
+        var generated = new FinwizResponse("A generated response", "GEMINI", "test-model",
+            false, Instant.now(), null, List.of(), "Educational only", "BASIC",
+            "analysis", null, List.of(), null, null);
+        when(finwiz.ask(eq(user.getId()), any())).thenReturn(generated);
+        var learner = jwt().jwt(j -> j.subject(user.getId().toString()));
+        var admin = jwt().jwt(j -> j.subject(other.getId().toString()));
+        var askResponse = mvc.perform(post("/api/v1/finwiz/ask").with(learner)
+            .contentType("application/json").content("""
+                {"question":"What is risk?","topic":"LEARN"}
+                """)).andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        var receipt = json.readTree(askResponse).path("reportReceipt").asText();
+        assertThat(receipt).isNotBlank();
+        String reportPath = "/api/v1/finwiz/reports";
+        String reviewPath = "/api/v1/finwiz/admin/reports";
+        String submission = json.writeValueAsString(Map.of("receipt", receipt, "answer", generated.answer(),
+            "reason", "HARMFUL"));
+        assertThat(db.queryForObject("SELECT count(*) FROM finwiz_answer_report WHERE user_id=?", Integer.class,
+            user.getId())).isZero();
+        mvc.perform(post(reportPath).contentType("application/json").content(submission))
+            .andExpect(status().isUnauthorized());
+        mvc.perform(post(reportPath).with(admin).contentType("application/json").content(submission))
+            .andExpect(status().isBadRequest());
+        mvc.perform(post(reportPath).with(learner).contentType("application/json")
+            .content(submission.replace("A generated response", "An altered answer"))).andExpect(status().isBadRequest());
+        for (int i = 0; i < 2; i++) {
+            mvc.perform(post(reportPath).with(learner).contentType("application/json").content(submission))
+                .andExpect(status().isNoContent());
+        }
+        assertThat(db.queryForObject("SELECT count(*) FROM finwiz_answer_report WHERE user_id=?", Integer.class,
+            user.getId())).isEqualTo(1);
+        mvc.perform(get(reviewPath).with(learner)).andExpect(status().isForbidden());
+        db.update("UPDATE app_user SET platform_role='ADMIN',email_verified_at=now() WHERE id=?", other.getId());
+        var report = db.queryForObject("SELECT id FROM finwiz_answer_report WHERE user_id=?", UUID.class, user.getId());
+        mvc.perform(get(reviewPath).with(admin)).andExpect(status().isOk())
+            .andExpect(jsonPath("$[0].id").value(report.toString()))
+            .andExpect(jsonPath("$[0].answer").value(generated.answer()))
+            .andExpect(jsonPath("$[0].userId").doesNotExist());
+        mvc.perform(post(reviewPath + "/" + report + "/review").with(admin)).andExpect(status().isNoContent());
+        mvc.perform(get(reviewPath).with(admin)).andExpect(status().isOk()).andExpect(jsonPath("$").isEmpty());
     }
 
     @Test void linksCannotCrossAccountsOrOwnersAndNeverChangeFinancialState() throws Exception {

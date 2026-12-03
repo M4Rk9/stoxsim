@@ -35,7 +35,7 @@ import com.stoxsim.app.data.*
 
 @Composable internal fun FinwizHub(state: AppState, lesson: (String) -> Unit, newChat: (String, String, String) -> Unit,
     openChat: (String) -> Unit, deleteChat: (String) -> Unit, navigate: (String) -> Unit,
-    startChat: (String, String) -> Unit = { _, _ -> }, initialTab: String = "Modules", stop: () -> Unit = {}) {
+    startChat: (String, String) -> Unit = { _, _ -> }, initialTab: String = "Modules", stop: () -> Unit = {}, report: FinwizReportSender? = null) {
     var tab by rememberSaveable(initialTab) { mutableStateOf(initialTab) }
     var selected by rememberSaveable { mutableStateOf("LEARN") }
     var draft by remember { mutableStateOf("") }
@@ -68,7 +68,7 @@ import com.stoxsim.app.data.*
                     colors = ButtonDefaults.filledTonalButtonColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHighest, contentColor = MaterialTheme.colorScheme.onSurface)) { Text("Read module →") }
             }
         }
-        inlineChat?.let { InlineFinwizConversation(it, state.working, state.finwizWaiting, { draft = it.take(2000) }, stop) { openChat(inlineChat.id) } }
+        inlineChat?.let { InlineFinwizConversation(it, state.working, state.finwizWaiting, { draft = it.take(2000) }, stop, state.user?.id, report) { openChat(inlineChat.id) } }
         Panel {
             Text("Ask. Understand. Practise.", style = MaterialTheme.typography.titleLarge)
             Muted("Ask Finwiz about ${module.title.lowercase()}.")
@@ -128,7 +128,7 @@ import com.stoxsim.app.data.*
         dismissButton = { TextButton({ deleting = null }) { Text("Keep chat") } }) }
 }
 
-@Composable private fun InlineFinwizConversation(chat: FinwizConversation, working: Boolean, waiting: Boolean, suggestion: (String) -> Unit, stop: () -> Unit, open: () -> Unit) {
+@Composable private fun InlineFinwizConversation(chat: FinwizConversation, working: Boolean, waiting: Boolean, suggestion: (String) -> Unit, stop: () -> Unit, owner: String?, report: FinwizReportSender?, open: () -> Unit) {
     val response = remember(chat.id) { BringIntoViewRequester() }
     LaunchedEffect(chat.id, chat.messages.size) { if (chat.messages.isNotEmpty()) response.bringIntoView() }
     Column(Modifier.fillMaxWidth().bringIntoViewRequester(response), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -143,6 +143,7 @@ import com.stoxsim.app.data.*
                     SelectionContainer { if (message.role == "assistant") FinwizAnswer(message.text) else Text(message.text) }
                     if (message.role == "assistant") {
                         FinwizMetadata(message)
+                        ReportFinwizAnswer(owner, message.reportReceipt, message.text, report)
                         if (message.disclaimer.isNotBlank()) Muted(message.disclaimer)
                         message.suggestions.take(2).forEach { TextButton({ suggestion(it) }, enabled = !working) { Text(it) } }
                     }
@@ -168,7 +169,7 @@ import com.stoxsim.app.data.*
     Muted("Educational concepts and hypothetical examples. Read status is local and does not award server XP.")
 }
 
-@Composable internal fun FinwizChatScreen(state: AppState, send: (String) -> Unit, newChat: () -> Unit, stop: () -> Unit = {}) {
+@Composable internal fun FinwizChatScreen(state: AppState, send: (String) -> Unit, newChat: () -> Unit, stop: () -> Unit = {}, report: FinwizReportSender? = null) {
     val chat = state.activeChat ?: return
     var draft by remember(chat.id) { mutableStateOf("") }
     val list = rememberLazyListState()
@@ -202,6 +203,7 @@ import com.stoxsim.app.data.*
                             SelectionContainer { if (message.role == "assistant") FinwizAnswer(message.text) else Text(message.text) }
                             if (message.role == "assistant") {
                                 FinwizMetadata(message)
+                                ReportFinwizAnswer(state.user?.id, message.reportReceipt, message.text, report)
                                 if (message.disclaimer.isNotBlank()) Muted(message.disclaimer)
                                 message.suggestions.take(4).forEach { suggestion -> TextButton({ draft = suggestion.take(2000) }, enabled = !state.working) { Text(suggestion) } }
                             }

@@ -560,6 +560,7 @@ export default function SettingsPage() {
         <a href="#reports">Reports</a><a href="#security">Security</a><a href="/rewards">Referral rewards</a>
         {session.user.platformAdmin && <a href="/admin/analytics">Owner analytics</a>}
         {session.user.platformAdmin && <a href="/admin/billing">Test subscriptions</a>}
+        {session.user.platformAdmin && <a href="/admin/finwiz-reports">Finwiz reports</a>}
       </nav>
 
       <div className={styles.grid}>

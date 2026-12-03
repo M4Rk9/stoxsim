@@ -155,13 +155,13 @@ class PortfolioHistoryIntegrationTest {
         assertThat(db.queryForObject("SELECT COUNT(*) FROM portfolio_history WHERE account_id=? AND equity IS NOT NULL",Integer.class,account)).isEqualTo(2);
     }
     @Test void unknownCalendarDatesAfterTheFinalObservationSuppressReturns() {
-        add(LocalDate.of(2026,12,30),new BigDecimal("100"),new BigDecimal("200"),new BigDecimal("100"));
-        add(LocalDate.of(2026,12,31),new BigDecimal("110"),new BigDecimal("220"),new BigDecimal("100"));
+        add(LocalDate.of(2027,2,26),new BigDecimal("100"),new BigDecimal("200"),new BigDecimal("100"));
+        add(LocalDate.of(2027,3,1),new BigDecimal("110"),new BigDecimal("220"),new BigDecimal("100"));
         var beforeBoundary=new PortfolioHistoryService(db,accounts,subscriptions,calendar,
-            Clock.fixed(Instant.parse("2026-12-31T23:40:00Z"),ZoneOffset.UTC));
+            Clock.fixed(Instant.parse("2027-03-01T23:40:00Z"),ZoneOffset.UTC));
         assertThat(beforeBoundary.history(user,account,30).returnPercent()).isCloseTo(10.0,within(1e-8));
         var afterBoundary=new PortfolioHistoryService(db,accounts,subscriptions,calendar,
-            Clock.fixed(Instant.parse("2027-01-04T12:00:00Z"),ZoneOffset.UTC));
+            Clock.fixed(Instant.parse("2027-03-05T12:00:00Z"),ZoneOffset.UTC));
         var result=afterBoundary.history(user,account,30);
         assertThat(result.status()).isEqualTo("DATA_GAPS");
         assertThat(result.missingSessions()).isEqualTo(4);

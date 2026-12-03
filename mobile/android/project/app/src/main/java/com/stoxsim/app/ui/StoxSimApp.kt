@@ -107,7 +107,7 @@ import com.stoxsim.app.R
                 "Learn" -> { GuidedJourney(state, model::openScreen, model::onboarding, showLinks = false); LearnHub(state, model::openScreen) }
                 "Learner profile" -> LearnerProfileScreen(state, model::saveLearnerProfile)
                 "Notifications" -> NotificationsScreen(state, model::notificationRead, model::notificationsReadAll, model::notificationPreference)
-                "Reflections" -> ReflectionsScreen(state, model::saveReflection, model::deleteReflection, model::linkStrategyOrder, model::reflectionAssistance, { model.clearData("reflectionAssistance") })
+                "Reflections" -> ReflectionsScreen(state, model::saveReflection, model::deleteReflection, model::linkStrategyOrder, model::reflectionAssistance, { model.clearData("reflectionAssistance") }, model::reportFinwizAnswer)
                 "F&O" -> DerivativesScreen(state.derivatives, state.working, model::derivativeMarket, model::derivativeTicket, model::derivativeBasket, model::derivativeReview, model::derivativeAcknowledge, model::derivativeSubmit, model::derivativeDiscardUncertain, state.error, model, state.user!!.id)
                 "Markets" -> MarketsScreen(state, model)
                 "Stock" -> StockScreen(state, model)
@@ -120,9 +120,9 @@ import com.stoxsim.app.R
                 "Learning path" -> LearningScreen(state, model)
                 "Competitions" -> { CompetitionScreen(state, model); TextButton({ model.openScreen("Campus") }) { Text("Campus competitions") } }
                 "Campus" -> CampusScreen(state, model)
-                "Finwiz" -> FinwizHub(state, model::openLesson, model::newChat, model::openChat, model::deleteChat, model::openScreen, model::startChatWithQuestion, initialTab = "Chats", stop = model::stopFinwiz)
+                "Finwiz" -> FinwizHub(state, model::openLesson, model::newChat, model::openChat, model::deleteChat, model::openScreen, model::startChatWithQuestion, initialTab = "Chats", stop = model::stopFinwiz, report = model::reportFinwizAnswer)
                 "Finwiz lesson" -> FinwizLesson(state, model::markLessonRead, { model.newChat(it) })
-                "Finwiz chat" -> FinwizChatScreen(state, model::askChat, { model.newChat() }, model::stopFinwiz)
+                "Finwiz chat" -> FinwizChatScreen(state, model::askChat, { model.newChat() }, model::stopFinwiz, model::reportFinwizAnswer)
                 "Account" -> AccountHub(state, model::openScreen, model::changeRegion, model::selectAccount, model::setDark, model::logout)
                 "Profile & security" -> SettingsScreen(state, model)
                 "Subscriptions" -> SubscriptionScreen(state, model::createSandbox, model::purchase, model::restorePurchases)

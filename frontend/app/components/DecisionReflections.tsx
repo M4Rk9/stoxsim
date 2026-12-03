@@ -2,6 +2,7 @@
 import { FormEvent, useEffect, useState } from "react";
 import { authenticatedRequest, session } from "../campus/client";
 import FinwizAnswer from "../finwiz/FinwizAnswer";
+import ReportAnswer from "../finwiz/ReportAnswer";
 import { emptyPlan, strategyExchanges, strategyOrderHref, localDay, reviewDate, type StrategyPlan } from "../lib/strategy";
 import { stockHref } from "../lib/stock-links";
 import OrderLinker from "./OrderLinker";
@@ -10,7 +11,7 @@ import styles from "./LearnerExperience.module.css";
 interface Draft { accountId: string | null; orderId: string | null; reason: string; assumptions: string; risks: string; expectedOutcome: string; reflection: string; plan?: StrategyPlan; completeReview?: boolean }
 interface Reflection extends Draft { id: string; createdAt: string; updatedAt: string; reviewedAt?: string | null;
   linkedOrder?: { status: string; side: string; quantity: number; executionPrice: number | null; currency: string; exchange: string; symbol: string; executedAt: string | null } | null }
-interface Assistance { answer: string; disclaimer: string; provider: string; groundedInStoxSimData: boolean; generatedAt: string; dataAsOf?: string }
+interface Assistance { answer: string; disclaimer: string; provider: string; groundedInStoxSimData: boolean; generatedAt: string; dataAsOf?: string; reportReceipt?: string | null }
 const empty: Draft = { accountId: null, orderId: null, reason: "", assumptions: "", risks: "", expectedOutcome: "", reflection: "" };
 const fields: Array<{ key: keyof Pick<Draft, "reason" | "assumptions" | "risks" | "expectedOutcome" | "reflection">; label: string }> = [
   { key: "reason", label: "Why I made this practice decision" }, { key: "assumptions", label: "My assumptions" },
@@ -116,7 +117,7 @@ export default function DecisionReflections({ journal = false }: { journal?: boo
           const value = await authenticatedRequest<Assistance>(`reflections/${item.id}/assistance`, { method: "POST", body: JSON.stringify({ consent: true }) });
           setAssistance({ id: item.id, value }); setConsentFor(null);
         })}>Ask Finwiz about this reflection</button>
-        {assistance?.id === item.id && <div aria-live="polite"><p className={styles.muted}>{assistance.value.provider === "GEMINI" ? "AI-assisted explanation" : "Educational fallback"}{assistance.value.dataAsOf ? ` · Data as of ${new Date(assistance.value.dataAsOf).toLocaleString()}` : ""}</p><FinwizAnswer answer={assistance.value.answer} /><p>{assistance.value.disclaimer}</p></div>}
+        {assistance?.id === item.id && <div aria-live="polite"><p className={styles.muted}>{assistance.value.provider === "GEMINI" ? "AI-assisted explanation" : "Educational fallback"}{assistance.value.dataAsOf ? ` · Data as of ${new Date(assistance.value.dataAsOf).toLocaleString()}` : ""}</p><FinwizAnswer answer={assistance.value.answer} /><ReportAnswer key={assistance.value.reportReceipt} receipt={assistance.value.reportReceipt} answer={assistance.value.answer} /><p>{assistance.value.disclaimer}</p></div>}
       </details>
     </li>)}</ul>
     {items.length === 50 && <p className={styles.muted}>Showing up to 50 notes, with unreviewed and scheduled ideas first.</p>}
