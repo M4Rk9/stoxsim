@@ -4,6 +4,7 @@ on:
   pull_request:
     paths:
       - 'mobile/android/project/**'
+      - 'mobile/android/verify-bundle-pages.py'
       - '.github/workflows/android.yml'
       - '.github/scripts/android-device-check.sh'
       - 'backend/src/main/java/com/stoxsim/billing/**'
@@ -11,6 +12,7 @@ on:
     branches: [main]
     paths:
       - 'mobile/android/project/**'
+      - 'mobile/android/verify-bundle-pages.py'
       - '.github/workflows/android.yml'
       - '.github/scripts/android-device-check.sh'
       - 'backend/src/main/java/com/stoxsim/billing/**'
@@ -44,6 +46,8 @@ jobs:
       - uses: gradle/actions/setup-gradle@v6
       - run: sdkmanager 'platforms;android-36' 'build-tools;35.0.0'
       - run: ./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug :app:assembleDebugAndroidTest :app:assembleRelease :app:bundleRelease --console=plain
+      - name: Check release bundle native library alignment
+        run: python3 ../verify-bundle-pages.py app/build/outputs/bundle/release/app-release.aab
       - name: Build isolated Play Billing test variant
         run: ./gradlew :app:assemblePlayLicenseTest -PstoxsimPlayLicenseTestApiUrl=https://api.billing-test.invalid --console=plain
       - name: Upload test and lint reports

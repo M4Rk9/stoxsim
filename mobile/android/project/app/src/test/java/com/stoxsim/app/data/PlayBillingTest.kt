@@ -10,6 +10,11 @@ class PlayBillingTest {
         val value = parsePlayConfiguration(JSONObject("""{"enabled":false}"""), "com.stoxsim.app")
         assertFalse(value.enabled); assertTrue(value.products.isEmpty()); assertEquals("", value.accountId)
     }
+    @Test fun salesPauseStillAcceptsOwnedPurchasesForRestore() {
+        val value = parsePlayConfiguration(config().put("enabled", false).put("restoreEnabled", true), "com.stoxsim.app")
+        assertFalse(value.enabled)
+        assertTrue(maySubmitPlayPurchase(value, "com.stoxsim.app", listOf("stoxsim_plus"), value.accountId, true))
+    }
     @Test fun rejectsWrongPackageAndInvalidOrDuplicateCatalog() {
         listOf(config().put("packageName", "attacker.app"), config().put("obfuscatedAccountId", ""),
             config().apply { getJSONArray("products").getJSONObject(1).put("productId", "stoxsim_plus") },

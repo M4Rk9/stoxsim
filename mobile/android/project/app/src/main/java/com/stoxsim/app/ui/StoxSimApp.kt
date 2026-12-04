@@ -125,7 +125,7 @@ import com.stoxsim.app.R
                 "Finwiz chat" -> FinwizChatScreen(state, model::askChat, { model.newChat() }, model::stopFinwiz, model::reportFinwizAnswer)
                 "Account" -> AccountHub(state, model::openScreen, model::changeRegion, model::selectAccount, model::setDark, model::logout)
                 "Profile & security" -> SettingsScreen(state, model)
-                "Subscriptions" -> SubscriptionScreen(state, model::createSandbox, model::purchase, model::restorePurchases, model::refreshBillingStatus)
+                "Subscriptions" -> SubscriptionScreen(state, model::createSandbox, model::purchase, model::restorePurchases, model::refreshBillingStatus, model::cancelWebsiteRenewal)
                 "Rewards" -> RewardsScreen(state, model::createReferralCode, model::openScreen)
                 "Wallet" -> WalletScreen(state, model::selectAccount, model::openScreen)
                 "Weekly reports" -> ReportsScreen(state, model)

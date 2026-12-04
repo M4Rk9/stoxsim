@@ -136,6 +136,22 @@ groups:
 
   - name: stoxsim-host
     rules:
+      - alert: BillingReconciliationFailures
+        expr: increase(stoxsim_billing_reconciliation_failures_total[15m]) >= 3
+        labels:
+          severity: warning
+        annotations:
+          summary: "Subscription reconciliation repeatedly failed"
+          description: "Check unresolved reservations, provider availability and verified access deadlines."
+
+      - alert: BillingCallbackFailures
+        expr: sum by (uri) (increase(http_server_requests_seconds_count{uri=~"/api/v1/billing/(razorpay/webhook|play/notifications)",status=~"4..|5.."}[15m])) >= 3
+        labels:
+          severity: warning
+        annotations:
+          summary: "Billing callback requests are failing"
+          description: "Check callback delivery status and credentials in the provider dashboard."
+
       - alert: HostDiskSpaceLow
         expr: |
           (

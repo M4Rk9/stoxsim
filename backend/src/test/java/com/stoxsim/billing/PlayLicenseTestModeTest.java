@@ -47,7 +47,7 @@ class PlayLicenseTestModeTest {
     private BillingConfig config(boolean liveApproved, String origin, PlayLicenseTestMode mode) {
         return new BillingConfig(liveApproved, false, "", "", "", "", "", false,
             "com.stoxsim.app", "plus", "pro", "monthly", "monthly", "/test-credentials.json",
-            "a".repeat(64), origin + "/api/v1/billing/play/notifications", "push@fixture.iam.gserviceaccount.com", mode);
+            "a".repeat(64), origin + "/api/v1/billing/play/notifications", "push@fixture.iam.gserviceaccount.com", false, false, "", mode);
     }
 
     private MockEnvironment environment() {

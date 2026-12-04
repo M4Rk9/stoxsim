@@ -887,7 +887,7 @@ internal class AppViewModel(application: Application) : AndroidViewModel(applica
             val config = parsePlayConfiguration(api.objectData("billing/play/config"),
                 getApplication<Application>().packageName, BuildConfig.PLAY_LICENSE_TEST)
             if (mutable.value.user?.id != userId) return@section
-            if (!config.enabled) {
+            if (!config.restoreEnabled) {
                 mutable.update { it.copy(billing = PlayBillingState(message = "Subscriptions are not available for purchase yet.")) }
                 return@section
             }
@@ -905,6 +905,10 @@ internal class AppViewModel(application: Application) : AndroidViewModel(applica
         val history = api.objectData("billing")
         if (mutable.value.user?.id != owner || playBilling !== client) return@runAction
         putData("billingHistory", history)
+        if (!history.optBoolean("googlePlayEnabled")) {
+            mutable.update { it.copy(error = "New Google Play subscriptions are paused.") }
+            return@runAction
+        }
         if (history.optBoolean("checkoutBlocked", true)) {
             mutable.update { it.copy(error = "Manage your existing subscription or checkout before purchasing.") }
             return@runAction
@@ -917,6 +921,15 @@ internal class AppViewModel(application: Application) : AndroidViewModel(applica
         read("subscription", "subscription")
         read("billingHistory", "billing")
         connectBilling()
+    }
+    fun cancelWebsiteRenewal(id: String) = runAction {
+        val owner = mutable.value.user?.id ?: return@runAction
+        val purchaseId = UUID.fromString(id)
+        api.mutate("billing/subscriptions/$purchaseId/cancel", expectedUserId = owner)
+        if (mutable.value.user?.id != owner) return@runAction
+        read("billingHistory", "billing")
+        read("subscription", "subscription")
+        readAccounts()
     }
     fun restorePurchases() { if (mutable.value.user != null) playBilling?.restore() }
     private fun verifyPlayPurchase(owner: String, product: String, token: String) {

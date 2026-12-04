@@ -44,8 +44,16 @@ jobs:
           export STOXSIM_UPLOAD_KEYSTORE="$signing_dir/upload.jks"
           printf '%s' "$UPLOAD_KEYSTORE_BASE64" | base64 --decode > "$STOXSIM_UPLOAD_KEYSTORE"
           ./gradlew :app:verifyReleaseSigning :app:bundleRelease --console=plain
-          sha256sum app/build/outputs/bundle/release/app-release.aab > app/build/outputs/bundle/release/SHA256SUMS
-          git rev-parse HEAD > app/build/outputs/bundle/release/COMMIT
+          python3 ../verify-bundle-pages.py app/build/outputs/bundle/release/app-release.aab
+          cd app/build/outputs/bundle/release
+          jarsigner -verify app-release.aab
+          keytool -printcert -jarfile app-release.aab > upload-certificate.txt
+          keytool -exportcert -rfc -keystore "$STOXSIM_UPLOAD_KEYSTORE" -alias "$STOXSIM_UPLOAD_KEY_ALIAS" \
+            -storepass:env STOXSIM_UPLOAD_STORE_PASSWORD | openssl x509 -outform DER > "$signing_dir/expected.der"
+          keytool -printcert -rfc -jarfile app-release.aab | openssl x509 -outform DER > "$signing_dir/actual.der"
+          cmp "$signing_dir/expected.der" "$signing_dir/actual.der"
+          sha256sum app-release.aab > SHA256SUMS
+          git rev-parse HEAD > COMMIT
       - uses: actions/upload-artifact@v7
         with:
           name: stoxsim-signed-bundle-${{ github.sha }}
@@ -53,5 +61,6 @@ jobs:
             mobile/android/project/app/build/outputs/bundle/release/app-release.aab
             mobile/android/project/app/build/outputs/bundle/release/SHA256SUMS
             mobile/android/project/app/build/outputs/bundle/release/COMMIT
+            mobile/android/project/app/build/outputs/bundle/release/upload-certificate.txt
           retention-days: 14
           if-no-files-found: error

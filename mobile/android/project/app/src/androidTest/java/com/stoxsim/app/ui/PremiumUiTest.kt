@@ -36,6 +36,20 @@ class PremiumUiTest {
             JSONObject("""{"id":"custom","title":"Custom price shock","version":1,"shocks":[-10],"lesson":"Build a synthetic price path."}"""))),
         data = mapOf("credits" to JSONObject("""{"remaining":2,"allowance":2,"plan":"FREE"}""")))
 
+    @Test fun websiteRenewalCancellationNeedsExplicitConfirmation() {
+        var cancelled = ""
+        val history = JSONObject("""{"entries":[{"id":"web-purchase","provider":"RAZORPAY","plan":"PLUS","status":"ACTIVE","canCancel":true}]}""")
+        compose.setContent { StoxSimTheme { Column(Modifier.verticalScroll(rememberScrollState())) {
+            SubscriptionScreen(state().copy(data = mapOf("billingHistory" to history)), {}, cancelWebsiteRenewal = { cancelled = it })
+        } } }
+        compose.onNodeWithText("Cancel website renewal").performScrollTo().performClick()
+        compose.onNodeWithText("Keep subscription").performClick()
+        compose.runOnIdle { assertEquals("", cancelled) }
+        compose.onNodeWithText("Cancel website renewal").performScrollTo().performClick()
+        compose.onNodeWithText("Confirm cancellation").performClick()
+        compose.runOnIdle { assertEquals("web-purchase", cancelled) }
+    }
+
     @Test fun holdingsSummarySeparatesStocksFromCashAndAnalysisOpensExplicitly() {
         var opened = false
         compose.setContent { StoxSimTheme { Column(Modifier.verticalScroll(rememberScrollState())) { HoldingsWorkspace(state(), {}, { opened = true }) } } }

@@ -1,4 +1,4 @@
-# Non-payment Android listing draft
+# StoxSim store listing
 
 Review against the signed build before submission. This is copy and an asset
 inventory, not evidence of Play Console completion or approval.
@@ -30,7 +30,7 @@ StoxSim is an educational simulator. It does not accept trading deposits, hold
 securities or place real exchange orders. Simulated results do not predict real
 returns. Market data availability varies; fallback virtual prices are labelled.
 Finwiz answers are educational and may be inaccurate. Feature access depends on
-existing account entitlements. Purchases are unavailable in this build.
+your account plan. Where subscriptions are available, Google Play shows the local price and renewal terms before checkout. Manage renewals in Google Play.
 
 ## Asset and review inventory
 
@@ -44,9 +44,13 @@ existing account entitlements. Purchases are unavailable in this build.
 | Support | support.stoxsim@gmail.com | Confirm monitored mailbox |
 | Reviewer access / Data safety / financial declarations | Existing launch checklist | Owner supplies actual Console answers/access; do not infer them from this draft |
 
-No paid-plan pricing, purchase links, guaranteed returns, cash prizes or claim of
-real brokerage trading belongs in this non-payment listing. Any later billing
-release needs its own product terms, purchase verification and store review.
+## Release notes for 0.6.1
+
+Restore verified subscriptions in Account settings. Existing subscribers can refresh access while new subscriptions are paused. This release also improves subscription availability checks.
+
+## Reviewer walkthrough
+
+Sign in with the verified, restricted learner credentials supplied in Play Console App access. Open Markets, choose an instrument and review a virtual trade. In Learn, open Finwiz, view an answer and use its report action. Open Account settings to inspect the plan and restore purchases. Provide a dedicated pre-entitled learner if premium access is in review. Review must not require a purchase, owner mailbox access or administrator credentials.
 
 ## Prepare the review assets
 

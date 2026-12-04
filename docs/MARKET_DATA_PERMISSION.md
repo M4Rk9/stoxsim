@@ -1,6 +1,6 @@
 # Market-data public-release permission gate
 
-**Provider permission status: APPROVED for StoxSim's educational paper-trading use. Remaining operational, security and release checks still apply.**
+**Scope of recorded approval.** The September register covers the educational paper-trading use described below. For the paid release, confirm the actual permitted price-data lag, use in derivatives and competitions, AI research, redistribution and referral terms. See the [December release assessment](PRODUCTION_READINESS_AUDIT.md#financial-ai-and-data-rights-decision) and obtain written scope confirmation before expanding these uses.
 
 Running provider SDKs or holding API credentials does not by itself grant StoxSim the right to display, cache, derive from, or redistribute market data to public users. Do not make production registration public until every required row below is approved.
 
