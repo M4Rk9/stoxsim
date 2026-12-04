@@ -65,7 +65,34 @@ class LiveBillingIntegrationTest {
  void paid(LiveBillingService.Entry entry){remote=razor(entry.id(),"active",1);var invoice=json.createObjectNode();invoice.put("id","inv_fixture");invoice.put("subscription_id","sub_fixture");invoice.put("status","paid");invoice.put("payment_id","pay_fixture");invoice.put("paid_at",Instant.now().getEpochSecond());var list=json.createObjectNode();list.putArray("items").add(invoice);when(razorpay.invoices(anyString())).thenReturn(list);payment=json.createObjectNode();payment.put("id","pay_fixture");payment.put("invoice_id","inv_fixture");payment.put("currency","INR");payment.put("amount",19900);payment.put("amount_refunded",0);payment.put("status","captured");when(razorpay.payment("pay_fixture")).thenAnswer(c->payment);}
  ObjectNode playResource(UUID owner,String state,String ack){var n=json.createObjectNode();n.put("subscriptionState",state);n.put("acknowledgementState",ack);n.putObject("externalAccountIdentifiers").put("obfuscatedExternalAccountId",billing.playConfig(owner).obfuscatedAccountId());var line=n.putArray("lineItems").addObject();line.put("productId","plus");line.put("expiryTime",end.toString());line.put("latestSuccessfulOrderId","GPA.fixture");line.putObject("offerDetails").put("basePlanId","monthly");line.putObject("autoRenewingPlan").put("autoRenewEnabled",true);return n;}
  void expectStatus(int expected,Runnable action){assertThatThrownBy(action::run).isInstanceOfSatisfying(ResponseStatusException.class,e->assertThat(e.getStatusCode().value()).isEqualTo(expected));}
- @Test void checkoutReservationsAreRetrySafeAndCannotCrossAccountsOrProviders(){UUID key=UUID.randomUUID();var entry=billing.create(actor,"PLUS",key);assertThat(billing.create(actor,"PLUS",key).id()).isEqualTo(entry.id());verify(razorpay,times(1)).create(anyString(),any());expectStatus(409,()->billing.create(actor,"PLUS",UUID.randomUUID()));expectStatus(409,()->billing.create(actor,"PRO",key));expectStatus(404,()->billing.refresh(other,entry.id()));when(play.fetch("token")).thenReturn(playResource(actor,"SUBSCRIPTION_STATE_ACTIVE","ACKNOWLEDGEMENT_STATE_ACKNOWLEDGED"));expectStatus(409,()->billing.verifyPlay(actor,"token","plus"));assertThat(entitlementRows.findByUserId(actor).orElseThrow().effectivePlan()).isEqualTo(SubscriptionPlan.FREE);}
+ @Test void checkoutReservationsAreRetrySafeAndCannotCrossAccounts() {
+  UUID key = UUID.randomUUID();
+  var entry = billing.create(actor, "PLUS", key);
+  assertThat(billing.create(actor, "PLUS", key).id()).isEqualTo(entry.id());
+  verify(razorpay, times(1)).create(anyString(), any());
+  expectStatus(409, () -> billing.create(actor, "PLUS", UUID.randomUUID()));
+  expectStatus(409, () -> billing.create(actor, "PRO", key));
+  expectStatus(404, () -> billing.refresh(other, entry.id()));
+ }
+
+ @Test void overlappingVerifiedPaymentsRetainTheHighestValidTierUntilItEnds() {
+  var checkout = billing.create(actor, "PLUS", UUID.randomUUID());
+  var purchase = playResource(actor, "SUBSCRIPTION_STATE_ACTIVE", "ACKNOWLEDGEMENT_STATE_ACKNOWLEDGED");
+  ((ObjectNode) purchase.path("lineItems").get(0)).put("productId", "pro");
+  when(play.fetch("racing-play-token")).thenReturn(purchase);
+  billing.verifyPlay(actor, "racing-play-token", "pro");
+  paid(checkout);
+  billing.refresh(actor, checkout.id());
+  assertThat(subscriptions.current(actor).effectivePlan()).isEqualTo(SubscriptionPlan.PRO);
+  expectStatus(409, () -> billing.create(actor, "PLUS", UUID.randomUUID()));
+  purchase.put("subscriptionState", "SUBSCRIPTION_STATE_EXPIRED");
+  billing.verifyPlay(actor, "racing-play-token", "pro");
+  assertThat(subscriptions.current(actor).effectivePlan()).isEqualTo(SubscriptionPlan.PLUS);
+  billing.verifyPlay(actor, "racing-play-token", "pro");
+  assertThat(subscriptions.current(actor).effectivePlan()).isEqualTo(SubscriptionPlan.PLUS);
+  assertThat(billing.overview(actor).entries()).hasSize(2);
+ }
+
  @Test void ambiguousCreationPersistsAndOnlyMatchingReferenceCanReconcile(){doThrow(new ResponseStatusException(HttpStatus.BAD_GATEWAY,"Timeout")).when(razorpay).create(anyString(),any());UUID key=UUID.randomUUID();expectStatus(502,()->billing.create(actor,"PLUS",key));var entry=billing.create(actor,"PLUS",key);assertThat(entry.status()).isEqualTo("CREATING");remote=razor(UUID.randomUUID(),"active",1);expectStatus(502,()->billing.reconcile(actor,entry.id(),"sub_fixture"));remote=razor(entry.id(),"created",0);assertThat(billing.reconcile(actor,entry.id(),"sub_fixture").status()).isEqualTo("PENDING");verify(razorpay,times(1)).create(anyString(),any());}
  @Test void knownRazorpayCheckoutIsRecoverableAfterStatusReadFailure() {
   UUID key=UUID.randomUUID();

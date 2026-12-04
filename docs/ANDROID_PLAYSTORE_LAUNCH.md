@@ -11,7 +11,7 @@ the existing web-release milestones do not prove Android release readiness.
 | --- | --- | --- |
 | A1 — Native foundation | Kotlin/Compose UI, backend login/session, native balances, instrument search and portfolio reads | Merged in PR #149; automated foundation checks passed and owner tested the initial installation. |
 | A2 — Native trading experience | Stock detail/charts, watchlists, orders, sandbox selection and account controls | Implemented, including pending-order edits and campus controls. Owner reported Android testing passed on 23 October; exact device/build details were not supplied. See LIVE_ACCEPTANCE_2026_10.md. |
-| A3 — Verified paid subscriptions | Play catalog/client, server verification, acknowledgement, renewals, cancellation/refund and restore | Pending. Existing Razorpay functionality is test-only; public checkout is disabled. |
+| A3 — Verified paid subscriptions | Play catalog/client, server verification, acknowledgement, renewals, cancellation/refund and restore | Implemented in #218 with additional release checks in #219. Merchant and Play acceptance pending. |
 | A4 — Installable release and review readiness | Real-device QA, signing/AAB/internal Play installation, store listing, Data safety/deletion, app access and declarations | AAB compilation and protected manual signing workflow prepared; real signed/internal-track installation, device and Console acceptance remain open. |
 | A5 — Testing and publication | License purchases, lifecycle/security QA, required closed testing, production-access application and review | Non-payment testing/publication depends on A2/A4; purchase testing remains deferred with A3. Publication is subject to Google's review. |
 
@@ -56,12 +56,12 @@ Candidate product IDs are `stoxsim_plus` and `stoxsim_pro`, each with a monthly
 auto-renewing base plan. Confirm IDs before implementing server mappings.
 Display Google's localized product prices and renewal terms in the app.
 
-Implement the following as a separately tested adapter:
+Use the following as acceptance checks for the existing adapter:
 
 1. Detect actual Play billing capability rather than trusting a URL flag, user
    agent or browser-supplied entitlement. Select a native client supported by
    current Play Billing requirements; audit the resolved Android dependency.
-   The foundation intentionally exposes no purchase or checkout UI.
+   Verify that purchase controls follow the signed-in release configuration.
 2. Start purchases from a signed-in account. Bind purchase intent to an opaque
    backend-issued account identifier where the supported billing interface permits it.
 3. Send purchase tokens to an authenticated, rate-limited Spring endpoint.
