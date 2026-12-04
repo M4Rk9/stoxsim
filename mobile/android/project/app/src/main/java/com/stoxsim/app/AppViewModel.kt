@@ -922,6 +922,15 @@ internal class AppViewModel(application: Application) : AndroidViewModel(applica
         read("billingHistory", "billing")
         connectBilling()
     }
+    fun cancelWebsiteRenewal(id: String) = runAction {
+        val owner = mutable.value.user?.id ?: return@runAction
+        val purchaseId = UUID.fromString(id)
+        api.mutate("billing/subscriptions/$purchaseId/cancel", expectedUserId = owner)
+        if (mutable.value.user?.id != owner) return@runAction
+        read("billingHistory", "billing")
+        read("subscription", "subscription")
+        readAccounts()
+    }
     fun restorePurchases() { if (mutable.value.user != null) playBilling?.restore() }
     private fun verifyPlayPurchase(owner: String, product: String, token: String) {
         val billing = playBilling ?: return

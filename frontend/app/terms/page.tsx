@@ -109,7 +109,10 @@ export default function TermsPage() {
           provider before authorising a purchase. Existing agreements retain their agreed terms.
         </p>
         <p>
-          Manage website renewal in Plans and billing and Android renewal in Google Play.
+          Manage a website renewal in Plans and billing on the web or in Android billing history.
+          Manage a Google Play renewal in Google Play. If two verified agreements overlap, your account
+          receives the highest currently valid plan. Each agreement has its own renewal and must be
+          managed separately. Contact support about an unintended duplicate charge.
           A pending cancellation can still renew. After confirmation, benefits continue through
           the verified paid period unless access ends earlier due to a refund, revocation or dispute.
           Once paid access ends, sandbox portfolios are read-only and pending orders in those

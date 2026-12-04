@@ -48,6 +48,10 @@ jobs:
           cd app/build/outputs/bundle/release
           jarsigner -verify app-release.aab
           keytool -printcert -jarfile app-release.aab > upload-certificate.txt
+          keytool -exportcert -rfc -keystore "$STOXSIM_UPLOAD_KEYSTORE" -alias "$STOXSIM_UPLOAD_KEY_ALIAS" \
+            -storepass:env STOXSIM_UPLOAD_STORE_PASSWORD | openssl x509 -outform DER > "$signing_dir/expected.der"
+          keytool -printcert -rfc -jarfile app-release.aab | openssl x509 -outform DER > "$signing_dir/actual.der"
+          cmp "$signing_dir/expected.der" "$signing_dir/actual.der"
           sha256sum app-release.aab > SHA256SUMS
           git rev-parse HEAD > COMMIT
       - uses: actions/upload-artifact@v7

@@ -4,6 +4,8 @@ PR [#219](https://github.com/M4Rk9/stoxsim/pull/219/checks) is the source of can
 
 Local execution: backend main and test source compilation passed with Java 21. Web npm ci, typecheck, production build, icon/graphic generation and both asset-link tests passed. Eleven deployment/operations fixture commands passed. The local edge-test script required Docker; the local Android wrapper could not download its distribution and the local browser could not launch Chromium. Use GitHub job evidence for those suites. Read-only public checks returned 200 for the site, Privacy, deletion and readiness, and the health endpoint returned UP. No authenticated production user journey, provider sandbox purchase, live payment or Play device purchase was executed by this audit.
 
+**Observed candidate results.** At 0b4f3a5d, [backend CI](https://github.com/M4Rk9/stoxsim/actions/runs/47346653432/job/145088209681) passed 554 tests with zero failures, errors or skips, including 33 live-adapter integration cases and two Play license-mode integration cases with mocked providers. [Android CI](https://github.com/M4Rk9/stoxsim/actions/runs/47346653459/job/145088045001) built the release APK/AAB, ran unit tests and lint, built the isolated test variant and passed ELF alignment checks for all four packaged 64-bit native libraries. The web production build, deployment bundle, secret and dependency checks also passed for this commit. The PR Checks tab records reruns for subsequent native UI and copy changes.
+
 | # | Scenario | Repository evidence or remaining acceptance step |
 |---|---|---|
 | 1 | Web Plus | LiveBillingIntegrationTest: captured, owned INR invoice activates Plus. Repeat through merchant test checkout. |

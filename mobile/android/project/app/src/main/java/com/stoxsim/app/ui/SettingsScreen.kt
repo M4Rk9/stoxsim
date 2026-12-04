@@ -85,7 +85,7 @@ import org.json.JSONObject
     }
     Button(model::logout, enabled = !state.working, modifier = Modifier.fillMaxWidth()) { Text("Sign out") }
     if (confirm.isNotEmpty()) AlertDialog(onDismissRequest = { confirm = "" }, title = { Text(when (confirm) { "delete" -> "Permanently delete your account?"; "password" -> "Update password?"; else -> "Sign out all devices?" }) },
-        text = { Text(if (confirm == "delete") "Your account and simulation data will be removed permanently. This does not cancel Google Play subscriptions. Cancel recurring billing in Google Play before deleting your account." else "You will need to sign in again on every device.") },
+        text = { Text(if (confirm == "delete") "Your account and simulation data will be removed permanently. This does not cancel Google Play subscriptions. Confirm that each subscription has stopped renewing before deleting your account." else "You will need to sign in again on every device.") },
         confirmButton = { TextButton({
             when (confirm) { "delete" -> { if (user.passwordLoginEnabled) model.deleteAccount(deletingPassword) else model.googleAccountAction(context, null, true); deletingPassword = "" }; "password" -> { model.password(current, replacement); current = ""; replacement = ""; confirmation = "" }; else -> model.logoutAll() }; confirm = ""
         }) { Text("Confirm") } }, dismissButton = { TextButton({ confirm = "" }) { Text("Back") } })
@@ -126,8 +126,9 @@ internal fun validNewPassword(value: String) = value.length in 8..72 && value.to
 
 @Composable internal fun SubscriptionScreen(state: AppState, createSandbox: () -> Unit,
     purchase: (android.app.Activity, String) -> Unit = { _, _ -> }, restore: () -> Unit = {},
-    refresh: () -> Unit = {}) {
+    refresh: () -> Unit = {}, cancelWebsiteRenewal: (String) -> Unit = {}) {
     val user = state.user ?: return
+    var cancelId by remember(user.id) { mutableStateOf<String?>(null) }
     val context = androidx.compose.ui.platform.LocalContext.current
     val subscription = state.data["subscription"]
     if (BuildConfig.PLAY_LICENSE_TEST) {
@@ -194,6 +195,29 @@ internal fun validNewPassword(value: String) = value.length in 8..72 && value.to
     }
     val entries = history?.objects("entries").orEmpty()
     if (entries.isNotEmpty()) Panel(title = "Billing history") {
-        entries.forEach { entry -> ValueRow(entry.text("plan"), entry.text("status")); Muted("${entry.text("provider")} · ${time(entry.text("currentPeriodEnd"))}") }
+        entries.forEach { entry ->
+            ValueRow(entry.text("plan"), entry.text("status"))
+            val website = entry.text("provider") == "RAZORPAY"
+            Muted(if (website) "Purchased on the StoxSim website" else "Purchased through Google Play")
+            entry.text("accessUntil").takeIf { it.isNotBlank() }?.let { Muted("Verified access until ${time(it)}") }
+            if (website && entry.text("cancellationStatus") == "REQUESTED")
+                Muted("Cancellation is awaiting Razorpay confirmation. Renewal may still occur.")
+            if (website && entry.text("cancellationStatus") == "CONFIRMED") Muted("Renewal cancellation confirmed.")
+            if (website && entry.optBoolean("canCancel")) {
+                OutlinedButton({ cancelId = entry.text("id") }, enabled = !state.working) {
+                    Text(if (entry.text("cancellationStatus") == "REQUESTED") "Retry website cancellation" else "Cancel website renewal")
+                }
+            }
+        }
+    }
+    cancelId?.let { id ->
+        AlertDialog(onDismissRequest = { cancelId = null },
+            title = { Text("Cancel website renewal?") },
+            text = { Text("Request cancellation from Razorpay. Your verified access end date will appear in billing history.") },
+            confirmButton = { TextButton({
+                cancelId = null
+                cancelWebsiteRenewal(id)
+            }) { Text("Confirm cancellation") } },
+            dismissButton = { TextButton({ cancelId = null }) { Text("Keep subscription") } })
     }
 }
