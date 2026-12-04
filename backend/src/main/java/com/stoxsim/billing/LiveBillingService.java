@@ -49,8 +49,8 @@ public class LiveBillingService {
             this::map, actor).stream().map(this::view).toList();
         boolean checkoutBlocked = hasBlockingPurchase(actor, null)
             || subscriptionRows.findByUserId(actor).map(this::hasLegacyAccess).orElse(false);
-        return new Overview(config.razorpaySalesEnabled() || config.playSalesEnabled(), config.razorpaySalesEnabled(),
-            config.playSalesEnabled(), config.razorpaySalesEnabled() ? config.keyId : null, entries,
+        return new Overview(config.razorpaySalesEnabled(actor) || config.playSalesEnabled(actor), config.razorpaySalesEnabled(actor),
+            config.playSalesEnabled(actor), config.razorpaySalesEnabled(actor) ? config.keyId : null, entries,
             "Observed subscription records only. Verified charge totals are not a complete provider settlement statement.",
             checkoutBlocked, RazorpayLiveClient.BILLING_CYCLES);
     }
@@ -60,7 +60,7 @@ public class LiveBillingService {
         if(!config.playEnabled)return new PlayConfig(false,config.packageName,null,List.of(),licenseTest,false);
         requirePlayTester(learner(actor));
         String reference=tx.execute(s->{requirePlayTester(users.findByIdForUpdate(actor).orElseThrow());return accountReference(actor);});
-        return new PlayConfig(config.playSalesEnabled(),config.packageName,reference,List.of(new PlayProduct("PLUS",config.plusProduct,config.plusBasePlan,SubscriptionPlan.PLUS.monthlyPricePaise()),new PlayProduct("PRO",config.proProduct,config.proBasePlan,SubscriptionPlan.PRO.monthlyPricePaise())),licenseTest,true);}
+        return new PlayConfig(config.playSalesEnabled(actor),config.packageName,reference,List.of(new PlayProduct("PLUS",config.plusProduct,config.plusBasePlan,SubscriptionPlan.PLUS.monthlyPricePaise()),new PlayProduct("PRO",config.proProduct,config.proBasePlan,SubscriptionPlan.PRO.monthlyPricePaise())),licenseTest,true);}
 
     private void requirePlayTester(AppUser user){
         if(config.playLicenseTest.enabled() && (!user.isEmailVerified() || !config.playLicenseTest.allows(user)))
@@ -69,7 +69,7 @@ public class LiveBillingService {
     private String accountReference(UUID actor){db.update("INSERT INTO billing_customer(user_id,account_reference) VALUES (?,?) ON CONFLICT(user_id) DO NOTHING",actor,UUID.randomUUID());return db.queryForObject("SELECT account_reference::text FROM billing_customer WHERE user_id=?",String.class,actor);}
     public Entry create(UUID actor,String plan,UUID key){
         learner(actor);
-        if (!config.razorpaySalesEnabled()) throw error(HttpStatus.SERVICE_UNAVAILABLE, "New website subscriptions are unavailable");
+        if (!config.razorpaySalesEnabled(actor)) throw error(HttpStatus.SERVICE_UNAVAILABLE, "New website subscriptions are unavailable");
         if(!Set.of("PLUS","PRO").contains(plan))throw error(HttpStatus.BAD_REQUEST,"Choose Plus or Pro");
         Row previous=previousCheckout(actor,plan,key);
         if(previous!=null)return view(previous);
@@ -482,7 +482,7 @@ public class LiveBillingService {
     private Entry view(Row row) {
         boolean web = "RAZORPAY".equals(row.provider);
         boolean canCancel = web && config.razorpayEnabled && row.reference!=null && !row.renewalStopped;
-        boolean canReopen = config.razorpaySalesEnabled() && canCancel && "NONE".equals(row.cancellation)
+        boolean canReopen = config.razorpaySalesEnabled(row.userId) && canCancel && "NONE".equals(row.cancellation)
             && ("PENDING".equals(row.status) || "CREATING".equals(row.status));
         return new Entry(row.id, row.provider, row.plan, row.status, row.paidThrough, row.accessUntil,
             row.cancellation, web ? row.reference : null, web ? null

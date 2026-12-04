@@ -1,5 +1,10 @@
 package com.stoxsim.billing;
 
+import java.util.Arrays;
+import java.util.Set;
+import java.util.UUID;
+import java.util.stream.Collectors;
+
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
@@ -7,6 +12,7 @@ import org.springframework.stereotype.Component;
 public class BillingConfig {
     public final boolean razorpayEnabled,playEnabled;
     private final boolean razorpaySalesPaused, playSalesPaused;
+    private final Set<UUID> pilotAccounts;
     public final String keyId,keySecret,webhookSecret,plusPlan,proPlan,packageName,plusProduct,proProduct,plusBasePlan,proBasePlan;
     public final String googleCredentialsFile,tokenEncryptionKey,notificationAudience,notificationEmail;
     final PlayLicenseTestMode playLicenseTest;
@@ -30,7 +36,10 @@ public class BillingConfig {
         @Value("${stoxsim.billing.play.notification-email:${STOXSIM_PLAY_NOTIFICATION_EMAIL:}}") String email,
         @Value("${stoxsim.billing.live.sales-paused:${STOXSIM_BILLING_LIVE_SALES_PAUSED:false}}") boolean razorpaySalesPaused,
         @Value("${stoxsim.billing.play.sales-paused:${STOXSIM_PLAY_SALES_PAUSED:false}}") boolean playSalesPaused,
+        @Value("${STOXSIM_BILLING_PILOT_ACCOUNT_IDS:}") String pilotIds,
         PlayLicenseTestMode playLicenseTest) {
+        this.pilotAccounts = pilotIds.isBlank() ? Set.of() : Arrays.stream(pilotIds.split(",", -1))
+            .map(String::strip).map(UUID::fromString).collect(Collectors.toUnmodifiableSet());
         this.razorpaySalesPaused = razorpaySalesPaused;
         this.playSalesPaused = playSalesPaused;
         this.playLicenseTest=playLicenseTest;
@@ -50,8 +59,8 @@ public class BillingConfig {
             ||!audience.startsWith("https://")||!email.endsWith(".gserviceaccount.com")))
             throw new IllegalStateException("Play billing requires catalog, service credentials, encryption and authenticated notification configuration");
     }
-    public boolean razorpaySalesEnabled() { return razorpayEnabled && !razorpaySalesPaused; }
-    public boolean playSalesEnabled() { return playEnabled && !playSalesPaused; }
+    public boolean razorpaySalesEnabled(UUID actor) { return razorpayEnabled && (!razorpaySalesPaused || pilotAccounts.contains(actor)); }
+    public boolean playSalesEnabled(UUID actor) { return playEnabled && (!playSalesPaused || pilotAccounts.contains(actor)); }
     static boolean product(String value) { return value.matches("[a-z0-9][a-z0-9_.]{0,39}") && !value.startsWith("android.test"); }
     static boolean basePlan(String value) { return value.matches("[a-z0-9][a-z0-9-]{0,62}"); }
     public String razorpayPlan(String plan) {return switch(plan){case "PLUS"->plusPlan;case "PRO"->proPlan;default->throw new IllegalArgumentException("Unsupported plan");};}

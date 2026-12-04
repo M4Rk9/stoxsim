@@ -166,7 +166,7 @@ class LiveBillingIntegrationTest {
 
  @Test void pausedWebsiteSalesStillReconcilePaidAccessAndAllowCancellation() {
   var entry = billing.create(actor, "PLUS", UUID.randomUUID());
-  doReturn(false).when(salesConfig).razorpaySalesEnabled();
+  doReturn(false).when(salesConfig).razorpaySalesEnabled(any());
   var overview = billing.overview(actor);
   assertThat(overview.razorpayEnabled()).isFalse();
   assertThat(overview.googlePlayEnabled()).isTrue();
@@ -183,7 +183,7 @@ class LiveBillingIntegrationTest {
 
  @Test void pausedPlaySalesStillAcceptPreviouslyPaidPurchasesFromNotificationsAndRestore() {
   var resource = playResource(actor, "SUBSCRIPTION_STATE_ACTIVE", "ACKNOWLEDGEMENT_STATE_ACKNOWLEDGED");
-  doReturn(false).when(salesConfig).playSalesEnabled();
+  doReturn(false).when(salesConfig).playSalesEnabled(any());
   assertThat(billing.overview(actor).googlePlayEnabled()).isFalse();
   assertThat(billing.overview(actor).razorpayEnabled()).isTrue();
   var config = billing.playConfig(actor);
@@ -232,6 +232,19 @@ class LiveBillingIntegrationTest {
       .isEqualTo("legacy-monthly");
   when(play.fetch("untracked-token")).thenReturn(first);
   expectStatus(409,()->billing.verifyPlay(actor,"untracked-token","plus"));
+ }
+ @Test void verifiedProWebsitePaymentUsesProCatalogPriceAndBenefits() {
+  when(razorpay.create(eq("PRO"), any())).thenAnswer(call -> {
+   remote = razor(call.getArgument(1), "created", 0).put("plan_id", "plan_pro");
+   return remote;
+  });
+  var entry = billing.create(actor, "PRO", UUID.randomUUID());
+  paid(entry);
+  remote.put("plan_id", "plan_pro");
+  payment.put("amount", 49900);
+  billing.refresh(actor, entry.id());
+  assertThat(subscriptions.current(actor).effectivePlan()).isEqualTo(SubscriptionPlan.PRO);
+  assertThat(subscriptions.current(actor).entitlements().scenarioCredits()).isEqualTo(50);
  }
  @Test void historicalRazorpayChargeRetainsAgreedPrice() {
   var entry=billing.create(actor,"PLUS",UUID.randomUUID());

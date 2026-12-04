@@ -28,9 +28,9 @@ public class SubscriptionService {
     private final UserSubscriptionRepository subscriptions;
     private final VirtualAccountRepository accounts;
     private final Clock clock;
-    private boolean billingEnabled;
+    private com.stoxsim.billing.BillingConfig billing;
     @org.springframework.beans.factory.annotation.Autowired
-    void configureBillingAvailability(com.stoxsim.billing.BillingConfig config) { billingEnabled = config.razorpaySalesEnabled() || config.playSalesEnabled(); }
+    void configureBillingAvailability(com.stoxsim.billing.BillingConfig config) { billing = config; }
 
     public SubscriptionService(
         UserSubscriptionRepository subscriptions,
@@ -58,7 +58,8 @@ public class SubscriptionService {
             .stream()
             .map(AccountResponse::from)
             .toList();
-        return SubscriptionResponse.from(subscription, sandboxes, billingEnabled);
+        return SubscriptionResponse.from(subscription, sandboxes, billing != null
+            && (billing.razorpaySalesEnabled(userId) || billing.playSalesEnabled(userId)));
     }
 
     /**
