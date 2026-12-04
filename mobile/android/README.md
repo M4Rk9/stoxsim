@@ -1,6 +1,6 @@
 # StoxSim native Android
 
-The Android Studio project is in `project/`. Current version: **0.6.0 (versionCode 14)**. The app replaces the previous
+The Android Studio project is in `project/`. Current version: **0.6.1 (versionCode 15)**. The app replaces the previous
 Trusted Web Activity launcher with Kotlin and Jetpack Compose. The app's main
 screens run natively and call `https://api.stoxsim.com` directly. Chrome is not
 needed for the main trading, portfolio and learning screens.

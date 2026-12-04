@@ -6,13 +6,14 @@ import com.android.billingclient.api.*
 import org.json.JSONObject
 
 internal data class PlayProduct(val plan: String, val productId: String, val basePlanId: String, val monthlyPricePaise: Int = 0)
-internal data class PlayConfiguration(val enabled: Boolean, val packageName: String, val accountId: String, val products: List<PlayProduct>)
+internal data class PlayConfiguration(val enabled: Boolean, val packageName: String, val accountId: String, val products: List<PlayProduct>, val restoreEnabled: Boolean = enabled)
 internal data class PlayOffer(val plan: String, val productId: String, val price: String, val renewal: String)
 internal data class PlayBillingState(val available: Boolean = false, val loading: Boolean = false,
     val offers: List<PlayOffer> = emptyList(), val message: String? = null)
 
 internal fun parsePlayConfiguration(json: JSONObject, expectedPackage: String, licenseTestBuild: Boolean = false): PlayConfiguration {
-    if (!json.optBoolean("enabled")) return PlayConfiguration(false, expectedPackage, "", emptyList())
+    val salesEnabled = json.optBoolean("enabled")
+    if (!json.optBoolean("restoreEnabled", salesEnabled)) return PlayConfiguration(false, expectedPackage, "", emptyList())
     val licenseTestMode = if (json.has("licenseTestMode")) json.get("licenseTestMode") else false
     require(licenseTestMode == licenseTestBuild) { "This app build does not match the billing environment." }
     require(json.getString("packageName") == expectedPackage) { "Subscription configuration is unavailable for this app." }
@@ -20,18 +21,18 @@ internal fun parsePlayConfiguration(json: JSONObject, expectedPackage: String, l
     require(account.length in 1..64 && account.all { it.isLetterOrDigit() || it in "-_" })
     val products = json.getJSONArray("products").mapObjects { item ->
         PlayProduct(item.getString("plan"), item.getString("productId"), item.getString("basePlanId"), item.optInt("monthlyPricePaise")).also {
-            require(it.plan in setOf("PLUS", "PRO") && it.productId.matches(Regex("[a-z0-9_.]{1,150}"))
-                && it.basePlanId.matches(Regex("[a-z0-9-]{1,63}")))
+            require(it.plan in setOf("PLUS", "PRO") && it.productId.matches(Regex("[a-z0-9][a-z0-9_.]{0,39}")) && !it.productId.startsWith("android.test")
+                && it.basePlanId.matches(Regex("[a-z0-9][a-z0-9-]{0,62}")))
         }
     }
     require(products.isNotEmpty() && products.size <= 2 && products.distinctBy { it.productId }.size == products.size
         && products.distinctBy { it.plan }.size == products.size)
-    return PlayConfiguration(true, expectedPackage, account, products)
+    return PlayConfiguration(salesEnabled, expectedPackage, account, products, restoreEnabled = true)
 }
 
 /** Local validation prevents accidental cross-account submission; the server verifies every token. */
 internal fun maySubmitPlayPurchase(config: PlayConfiguration, packageName: String, productIds: List<String>, accountId: String?, purchased: Boolean): Boolean =
-    config.enabled && purchased && packageName == config.packageName && accountId == config.accountId &&
+    config.restoreEnabled && purchased && packageName == config.packageName && accountId == config.accountId &&
         productIds.size == 1 && config.products.any { it.productId == productIds.single() }
 
 internal fun playRenewalPeriod(period: String): String? = when (period) {
@@ -55,7 +56,7 @@ internal class PlayBilling(context: Context, private val owner: String, private 
         .enableAutoServiceReconnection().build()
     private fun emit(next: PlayBillingState) { if (!closed) { state = next; update(owner, next) } }
     fun connect() {
-        if (!config.enabled) { emit(PlayBillingState(message = "Subscriptions are not available for purchase yet.")); return }
+        if (!config.restoreEnabled) { emit(PlayBillingState(message = "Subscriptions are not available for purchase yet.")); return }
         client.startConnection(object : BillingClientStateListener {
             override fun onBillingSetupFinished(result: BillingResult) {
                 if (closed) return
@@ -65,7 +66,9 @@ internal class PlayBilling(context: Context, private val owner: String, private 
                 if (client.isFeatureSupported(BillingClient.FeatureType.SUBSCRIPTIONS).responseCode != BillingClient.BillingResponseCode.OK) {
                     emit(PlayBillingState(message = "Subscriptions are unavailable on this device.")); return
                 }
-                loadProducts(); restore()
+                if (config.enabled) loadProducts()
+                else emit(PlayBillingState(available = true, message = "New subscriptions are paused. You can restore existing purchases."))
+                restore()
             }
             override fun onBillingServiceDisconnected() {
                 emit(state.copy(available = false, loading = false, message = "Google Play disconnected. Refresh subscriptions to reconnect."))
@@ -101,7 +104,7 @@ internal class PlayBilling(context: Context, private val owner: String, private 
         }
     }
     fun purchase(activity: Activity, productId: String) {
-        if (closed || !client.isReady) { emit(state.copy(message = "Refresh subscriptions before purchasing.")); return }
+        if (closed || !config.enabled || !client.isReady) { emit(state.copy(message = "Refresh subscriptions before purchasing.")); return }
         val product = details[productId] ?: return
         val params = BillingFlowParams.newBuilder().setObfuscatedAccountId(config.accountId)
             .setProductDetailsParamsList(listOf(BillingFlowParams.ProductDetailsParams.newBuilder()

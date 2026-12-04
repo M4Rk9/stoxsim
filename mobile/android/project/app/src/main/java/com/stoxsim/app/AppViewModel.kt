@@ -887,7 +887,7 @@ internal class AppViewModel(application: Application) : AndroidViewModel(applica
             val config = parsePlayConfiguration(api.objectData("billing/play/config"),
                 getApplication<Application>().packageName, BuildConfig.PLAY_LICENSE_TEST)
             if (mutable.value.user?.id != userId) return@section
-            if (!config.enabled) {
+            if (!config.restoreEnabled) {
                 mutable.update { it.copy(billing = PlayBillingState(message = "Subscriptions are not available for purchase yet.")) }
                 return@section
             }
@@ -905,6 +905,10 @@ internal class AppViewModel(application: Application) : AndroidViewModel(applica
         val history = api.objectData("billing")
         if (mutable.value.user?.id != owner || playBilling !== client) return@runAction
         putData("billingHistory", history)
+        if (!history.optBoolean("googlePlayEnabled")) {
+            mutable.update { it.copy(error = "New Google Play subscriptions are paused.") }
+            return@runAction
+        }
         if (history.optBoolean("checkoutBlocked", true)) {
             mutable.update { it.copy(error = "Manage your existing subscription or checkout before purchasing.") }
             return@runAction

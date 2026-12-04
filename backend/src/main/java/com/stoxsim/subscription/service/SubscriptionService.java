@@ -30,7 +30,7 @@ public class SubscriptionService {
     private final Clock clock;
     private boolean billingEnabled;
     @org.springframework.beans.factory.annotation.Autowired
-    void configureBillingAvailability(com.stoxsim.billing.BillingConfig config) { billingEnabled = config.razorpayEnabled || config.playEnabled; }
+    void configureBillingAvailability(com.stoxsim.billing.BillingConfig config) { billingEnabled = config.razorpaySalesEnabled() || config.playSalesEnabled(); }
 
     public SubscriptionService(
         UserSubscriptionRepository subscriptions,

@@ -56,6 +56,7 @@ class LiveBillingIntegrationTest {
  @Autowired LiveBillingService billing;@Autowired BillingAccountGuard guard;@Autowired PurchaseTokenVault vault;@Autowired ObjectMapper json;@Autowired WebApplicationContext context;
  @Autowired com.stoxsim.common.monitoring.ReleaseMetrics releaseMetrics;
  @Autowired io.micrometer.core.instrument.MeterRegistry meters;
+ @org.springframework.test.context.bean.override.mockito.MockitoSpyBean BillingConfig salesConfig;
  @MockitoBean RazorpayLiveClient razorpay;@MockitoBean GooglePlayClient play;@MockitoBean PlayNotificationVerifier notifications;
  UUID actor,other;ObjectNode remote,payment;Instant end;
  @BeforeEach void setup(){db.execute("TRUNCATE app_user RESTART IDENTITY CASCADE");actor=user("buyer");other=user("other");end=Instant.now().plus(Duration.ofDays(30)).truncatedTo(java.time.temporal.ChronoUnit.SECONDS);when(razorpay.create(anyString(),any())).thenAnswer(c->{remote=razor(c.getArgument(1),"created",0);return remote;});when(razorpay.fetch(anyString())).thenAnswer(c->remote);when(razorpay.invoices(anyString())).thenAnswer(c->json.readTree("{\"items\":[]}"));}
@@ -134,6 +135,39 @@ class LiveBillingIntegrationTest {
   assertThat(plan.entitlements().scenarioCredits()).isEqualTo(10);
   assertThat(accounts.findSandboxesByUserId(actor)).hasSize(2).allMatch(account->account.isActive());
   expectStatus(409,()->billing.create(actor,"PLUS",UUID.randomUUID()));
+ }
+
+ @Test void pausedWebsiteSalesStillReconcilePaidAccessAndAllowCancellation() {
+  var entry = billing.create(actor, "PLUS", UUID.randomUUID());
+  doReturn(false).when(salesConfig).razorpaySalesEnabled();
+  var overview = billing.overview(actor);
+  assertThat(overview.razorpayEnabled()).isFalse();
+  assertThat(overview.googlePlayEnabled()).isTrue();
+  assertThat(overview.keyId()).isNull();
+  assertThat(overview.entries().getFirst().canReopen()).isFalse();
+  expectStatus(503, () -> billing.create(other, "PRO", UUID.randomUUID()));
+  verify(razorpay, times(1)).create(anyString(), any());
+  paid(entry);
+  billing.reconcileDue();
+  assertThat(subscriptions.current(actor).effectivePlan()).isEqualTo(SubscriptionPlan.PLUS);
+  when(razorpay.cancel("sub_fixture", true)).thenAnswer(call -> remote);
+  assertThat(billing.cancel(actor, entry.id()).accessUntil()).isEqualTo(end);
+ }
+
+ @Test void pausedPlaySalesStillAcceptPreviouslyPaidPurchasesFromNotificationsAndRestore() {
+  var resource = playResource(actor, "SUBSCRIPTION_STATE_ACTIVE", "ACKNOWLEDGEMENT_STATE_ACKNOWLEDGED");
+  doReturn(false).when(salesConfig).playSalesEnabled();
+  assertThat(billing.overview(actor).googlePlayEnabled()).isFalse();
+  assertThat(billing.overview(actor).razorpayEnabled()).isTrue();
+  var config = billing.playConfig(actor);
+  assertThat(config.enabled()).isFalse();
+  assertThat(config.restoreEnabled()).isTrue();
+  when(play.fetch("completed-token")).thenReturn(resource);
+  billing.playNotification(playEvent("paused-sales-event", Map.of("purchaseToken", "completed-token")));
+  var restored = billing.verifyPlay(actor, "completed-token", "plus");
+  assertThat(restored.accessUntil()).isEqualTo(end);
+  assertThat(subscriptions.current(actor).effectivePlan()).isEqualTo(SubscriptionPlan.PLUS);
+  assertThat(billing.overview(actor).entries()).hasSize(1);
  }
 
  @Test void sameAccountCanResubscribeWithALinkToAnExpiredPlayAgreement() {
