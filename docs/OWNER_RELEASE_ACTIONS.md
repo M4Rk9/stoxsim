@@ -1,6 +1,6 @@
 # Owner release actions
 
-Track each row privately with date, environment, candidate SHA, verifier and redacted evidence. On 4 December 2026 the owner confirmed that no AAB had been uploaded. The exact private dashboard contents, merchant status and provider IDs have not been observed. Navigation below follows provider documentation and the existing repository workflows.
+Track each row privately with date, environment, candidate SHA, verifier and redacted evidence. On 4 December 2026 the owner confirmed that no AAB had been uploaded. The owner also confirmed that Razorpay is still limited to Test Mode. Keep live web billing off. The precise activation requirement and private provider IDs have not been observed. Navigation below follows provider documentation and the existing repository workflows.
 
 | Where to act | Owner action and source of value | Verification | Blocks |
 |---|---|---|---|

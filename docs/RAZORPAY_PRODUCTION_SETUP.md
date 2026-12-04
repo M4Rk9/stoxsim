@@ -1,5 +1,7 @@
 # Razorpay web subscriptions
 
+**Current owner-reported state, 4 December 2026: Test Mode only.** Complete the test adapter flow and follow up on the existing activation ticket. Leave live credentials and live checkout disabled until the dashboard offers Live Mode for this merchant.
+
 The server catalog is Plus ₹199 and Pro ₹499 every month. A new web agreement authorizes up to 12 monthly charges. Existing purchases retain their agreed amount. Test and live modes use different keys, plans, webhook secrets and endpoints.
 
 | Owner action | Secure destination and success check |
