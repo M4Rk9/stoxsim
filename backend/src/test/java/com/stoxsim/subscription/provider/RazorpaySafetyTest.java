@@ -1,6 +1,23 @@
 package com.stoxsim.subscription.provider;
 
 import static org.assertj.core.api.Assertions.*;
+import static org.mockito.Mockito.*;
+
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
+import java.util.Optional;
+import java.util.UUID;
+
+import com.stoxsim.auth.domain.AppUser;
+import com.stoxsim.auth.repository.AppUserRepository;
+import com.stoxsim.billing.RazorpayMembershipClient;
+import com.stoxsim.billing.RazorpayMembershipConfig;
+import com.stoxsim.billing.RazorpayMembershipService;
+import com.stoxsim.subscription.repository.UserSubscriptionRepository;
+
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.PlatformTransactionManager;
 import java.nio.charset.StandardCharsets;
 import java.util.HexFormat;
 import javax.crypto.Mac;
@@ -42,5 +59,29 @@ class RazorpaySafetyTest {
         assertThat(RazorpaySignature.validPayment("order_other","pay_fixture",signature,"test-secret")).isFalse();
         assertThat(RazorpaySignature.validPayment("order_fixture","pay_other",signature,"test-secret")).isFalse();
         assertThat(RazorpaySignature.validPayment("order_fixture","pay_fixture","bad","test-secret")).isFalse();
+    }
+
+    @Test void membershipOverviewKeepsCheckoutDisabledForNonAdministrators() {
+        UUID actor = UUID.randomUUID();
+        AppUser learner = mock(AppUser.class);
+        when(learner.isEmailVerified()).thenReturn(true);
+        when(learner.isPlatformAdmin()).thenReturn(false);
+        AppUserRepository users = mock(AppUserRepository.class);
+        when(users.findById(actor)).thenReturn(Optional.of(learner));
+        var service = new RazorpayMembershipService(
+            mock(JdbcTemplate.class),
+            users,
+            mock(UserSubscriptionRepository.class),
+            new RazorpayMembershipConfig(true, "rzp_test_fixture", "secret"),
+            mock(RazorpayMembershipClient.class),
+            mock(PlatformTransactionManager.class),
+            Clock.fixed(Instant.parse("2026-12-05T00:00:00Z"), ZoneOffset.UTC)
+        );
+
+        var overview = service.overview(actor);
+
+        assertThat(overview.enabled()).isFalse();
+        assertThat(overview.keyId()).isNull();
+        assertThat(overview.pendingOrderId()).isNull();
     }
 }
