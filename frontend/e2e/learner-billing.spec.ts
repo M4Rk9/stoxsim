@@ -75,12 +75,22 @@ test("failed one-time payment shows an error without calling verification", asyn
   expect(verifications).toBe(0);
 });
 
-test("untrusted checkout success refreshes provider state without granting access", async ({ page }) => {
+test("public recurring checkout stays disabled with a test key", async ({ page }) => {
+  await signedIn(page);
+  await page.route("**/api/v1/billing", route => respond(route, {
+    enabled: true, razorpayEnabled: true, googlePlayEnabled: false, keyId: "rzp_test_fixture", entries: [],
+  }));
+  await page.goto("/billing");
+  await expect(page.getByRole("button", { name: "Choose Plus", exact: true })).toBeDisabled();
+  await expect(page.getByText("Website subscriptions are not available yet.", { exact: false })).toBeVisible();
+});
+
+test("checkout sends its receipt to the server and waits for verified access", async ({ page }) => {
   await signedIn(page); let created = false, refreshes = 0, requestKey = "";
-  await page.route("**/api/v1/billing", route => respond(route, { enabled: true, razorpayEnabled: true, googlePlayEnabled: false, keyId: "rzp_test_fixture", entries: created ? [entry] : [] }));
+  await page.route("**/api/v1/billing", route => respond(route, { enabled: true, razorpayEnabled: true, googlePlayEnabled: false, keyId: "rzp_live_fixture", entries: created ? [entry] : [] }));
   await page.route("**/api/v1/billing/subscriptions", async route => { if (route.request().method() === "POST") { created = true; requestKey = route.request().postDataJSON().requestKey; } await respond(route, entry); });
-  await page.route("**/api/v1/billing/subscriptions/*/refresh", async route => { if (route.request().method() === "POST") refreshes++; await respond(route, entry); });
-  await page.route("https://checkout.razorpay.com/v1/checkout.js", route => route.fulfill({ contentType: "application/javascript", body: 'window.Razorpay = class { constructor(options) { this.options=options; } on() {} open() { this.options.handler({razorpay_payment_id:"forged"}); } };' }));
+  await page.route("**/api/v1/billing/subscriptions/*/verify", async route => { if (route.request().method() === "POST") { expect(route.request().postDataJSON()).toEqual({ paymentId: "pay_fixture", signature: "a".repeat(64) }); refreshes++; } await respond(route, entry); });
+  await page.route("https://checkout.razorpay.com/v1/checkout.js", route => route.fulfill({ contentType: "application/javascript", body: 'window.Razorpay = class { constructor(options) { this.options=options; } on() {} open() { this.options.handler({razorpay_payment_id:"pay_fixture",razorpay_signature:"a".repeat(64)}); } };' }));
   await page.goto("/billing");
   await expect(page.getByRole("button", { name: "Choose Plus", exact: true })).toBeDisabled();
   await page.getByRole("checkbox").check(); await page.getByRole("button", { name: "Choose Plus", exact: true }).click();
@@ -94,7 +104,7 @@ test("untrusted checkout success refreshes provider state without granting acces
 
 test("pending cancellation remains visibly pending and requires explicit confirmation", async ({ page }) => {
   await signedIn(page); let current = { ...entry, status: "ACTIVE", accessUntil: "2099-01-01T00:00:00Z", cancellationStatus: "NONE" }; let cancels = 0;
-  await page.route("**/api/v1/billing", route => respond(route, { enabled: true, razorpayEnabled: true, googlePlayEnabled: false, keyId: "rzp_test_fixture", entries: [current] }));
+  await page.route("**/api/v1/billing", route => respond(route, { enabled: true, razorpayEnabled: true, googlePlayEnabled: false, keyId: "rzp_live_fixture", entries: [current] }));
   await page.route("**/api/v1/billing/subscriptions/*/cancel", async route => { if (route.request().method() === "POST") { cancels++; current = { ...current, cancellationStatus: "REQUESTED" }; } await respond(route, current); });
   await page.goto("/billing");
   page.once("dialog", dialog => dialog.dismiss()); await page.getByRole("button", { name: "Cancel renewal", exact: true }).click(); expect(cancels).toBe(0);
@@ -105,7 +115,7 @@ test("pending cancellation remains visibly pending and requires explicit confirm
 
 test("pending creation prevents duplicate checkout and unsafe management links stay hidden", async ({ page }) => {
   await signedIn(page);
-  await page.route("**/api/v1/billing", route => respond(route, { enabled: true, razorpayEnabled: true, googlePlayEnabled: true, keyId: "rzp_test_fixture", entries: [{ ...entry, status: "CREATING", providerReference: null }, { ...entry, id: "other", provider: "GOOGLE_PLAY", managementUrl: "https://evil.example/" }] }));
+  await page.route("**/api/v1/billing", route => respond(route, { enabled: true, razorpayEnabled: true, googlePlayEnabled: true, keyId: "rzp_live_fixture", entries: [{ ...entry, status: "CREATING", providerReference: null }, { ...entry, id: "other", provider: "GOOGLE_PLAY", managementUrl: "https://evil.example/" }] }));
   await page.goto("/billing"); await page.getByRole("checkbox").check();
   await expect(page.getByRole("button", { name: "Choose Plus", exact: true })).toBeDisabled();
   await expect(page.getByText(/Awaiting provider verification\. For help recovering this checkout/)).toBeVisible();
@@ -117,7 +127,7 @@ test("cancelled history permits a new checkout and recoverable pending checkout 
   let blocked = false;
   await page.route("**/api/v1/subscription", route => respond(route, { ...catalog, plan: "PLUS", effectivePlan: "FREE" }));
   await page.route("**/api/v1/billing", route => respond(route, {
-    enabled: true, razorpayEnabled: true, googlePlayEnabled: false, keyId: "rzp_test_fixture",
+    enabled: true, razorpayEnabled: true, googlePlayEnabled: false, keyId: "rzp_live_fixture",
     checkoutBlocked: blocked, razorpayBillingCycles: 12,
     entries: blocked ? [{ ...entry, status: "PENDING", canReopen: true, canCancel: true }]
       : [{ ...entry, status: "CANCELED", canReopen: false, canCancel: false }],

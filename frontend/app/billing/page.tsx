@@ -68,27 +68,33 @@ export default function BillingPage() {
     finally { setBusy(false); }
   }
   useEffect(() => { void act(load); }, []);
-  const ready = data?.enabled && data.razorpayEnabled && Boolean(data.keyId);
+  const ready = data?.enabled && data.razorpayEnabled && data.keyId?.startsWith("rzp_live_");
   const openEntry = data?.checkoutBlocked ?? data?.entries.some(item => !terminal.has(item.status.toUpperCase()));
   const currentPlan = catalog?.effectivePlan ?? catalog?.plan;
   const cycles = data?.razorpayBillingCycles ?? 12;
-  const testMode = data?.keyId?.startsWith("rzp_test_");
   function storageKey(plan: Plan) {
     const owner = session()?.user.id;
     if (!owner) throw new Error("Sign in again before starting checkout.");
     return `stoxsim-checkout:${owner}:${plan}`;
   }
   async function open(item: Entry) {
-    if (!ready || !data?.keyId || !/^rzp_(test|live)_/.test(data.keyId) || !canReopen(item) || !item.providerReference || !consent) throw new Error("Checkout is unavailable. Reload billing before retrying.");
+    if (!ready || !data?.keyId || !canReopen(item) || !item.providerReference || !consent) throw new Error("Checkout is unavailable. Reload billing before retrying.");
     const owner = session()?.user.id;
     await loadCheckout();
     if (!owner || session()?.user.id !== owner) throw new Error("Your account changed. Reopen billing.");
     if (!window.Razorpay) throw new Error("Checkout is unavailable.");
-    const checkout = new window.Razorpay({ key: data.keyId, subscription_id: item.providerReference, name: "StoxSim", description: `${item.plan} · up to ${cycles} monthly charges${testMode ? " — test mode" : ""}`,
-      handler: () => {
+    const checkout = new window.Razorpay({ key: data.keyId, subscription_id: item.providerReference, name: "StoxSim", description: `${item.plan} · up to ${cycles} monthly charges`,
+      handler: (payment) => {
         if (session()?.user.id !== owner) return;
         setNotice("Checkout returned. Verifying your subscription with the provider…");
-        void act(async () => { await authenticatedRequest(`billing/subscriptions/${item.id}/refresh`, { method: "POST" }, owner); await load(); setNotice("Provider status refreshed. Paid access follows the verified subscription status below."); });
+        void act(async () => {
+          await authenticatedRequest(`billing/subscriptions/${item.id}/verify`, {
+            method: "POST",
+            body: JSON.stringify({ paymentId: payment.razorpay_payment_id, signature: payment.razorpay_signature }),
+          }, owner);
+          await load();
+          setNotice("Provider status refreshed. Paid access follows the verified subscription status below.");
+        });
       }, modal: { ondismiss: () => setNotice("Checkout closed. Your attempt is preserved; refresh status or reopen it when ready.") } });
     checkout.on("payment.failed", () => setError("The payment was not completed. Refresh the provider status before retrying.")); checkout.open();
   }
@@ -155,7 +161,6 @@ export default function BillingPage() {
     <div className={styles.card}><button className={styles.secondary} disabled={busy} onClick={() => void act(load)}>Reload billing</button>
       {data && !ready && <p role="status">Website subscriptions are not available yet. {(session()?.user as { platformAdmin?: boolean } | undefined)?.platformAdmin && <a href="/admin/billing">Open test subscriptions</a>}</p>}
       {ready && <><p>Website plans bill monthly for up to {cycles} cycles. You can cancel future renewals. Review the total, applicable taxes and payment schedule before authorising. Read the <a href="/terms">Terms</a> before purchasing.</p>
-        {testMode && <p role="status">Test mode — use test payment details. No real charge.</p>}
         <label className={styles.check}><input type="checkbox" checked={consent} onChange={e => setConsent(e.target.checked)} />I have reviewed the monthly renewal terms and want to continue to provider checkout.</label></>}
       {openEntry && <p>You already have an open subscription or checkout. Manage it below before starting another.</p>}
     </div>
