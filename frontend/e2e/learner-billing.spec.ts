@@ -75,6 +75,16 @@ test("failed one-time payment shows an error without calling verification", asyn
   expect(verifications).toBe(0);
 });
 
+test("public recurring checkout stays disabled with a test key", async ({ page }) => {
+  await signedIn(page);
+  await page.route("**/api/v1/billing", route => respond(route, {
+    enabled: true, razorpayEnabled: true, googlePlayEnabled: false, keyId: "rzp_test_fixture", entries: [],
+  }));
+  await page.goto("/billing");
+  await expect(page.getByRole("button", { name: "Choose Plus", exact: true })).toBeDisabled();
+  await expect(page.getByText("Website subscriptions are not available yet.", { exact: false })).toBeVisible();
+});
+
 test("checkout sends its receipt to the server and waits for verified access", async ({ page }) => {
   await signedIn(page); let created = false, refreshes = 0, requestKey = "";
   await page.route("**/api/v1/billing", route => respond(route, { enabled: true, razorpayEnabled: true, googlePlayEnabled: false, keyId: "rzp_live_fixture", entries: created ? [entry] : [] }));

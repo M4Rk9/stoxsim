@@ -137,8 +137,8 @@ class LiveBillingIntegrationTest {
   db.update("UPDATE billing_purchase SET paid_through=now()-interval '1 day' WHERE id=?",checkout.id());
   assertThat(billing.refresh(actor,checkout.id()).status()).isEqualTo("EXPIRED");
   assertThat(billing.overview(actor).checkoutBlocked()).isFalse();
-  when(razorpay.create(anyString(),any())).thenAnswer(call ->
-      razor(call.getArgument(1),"created",0).put("id","sub_next"));
+  doAnswer(call -> razor(call.getArgument(1),"created",0).put("id","sub_next"))
+      .when(razorpay).create(anyString(),any());
   var nextCheckout=billing.create(actor,"PLUS",UUID.randomUUID());
   assertThat(nextCheckout.providerReference()).isEqualTo("sub_next");
   assertThat(nextCheckout.id()).isNotEqualTo(checkout.id());
@@ -257,7 +257,7 @@ class LiveBillingIntegrationTest {
       """,testId,other,UUID.randomUUID());
   db.update("""
       UPDATE user_subscription SET plan='PRO',subscription_status='ACTIVE',billing_provider='RAZORPAY_TEST',
-        provider_subscription_reference='sub_test',test_access_until=? WHERE user_id=?
+        provider_customer_reference='test_customer',provider_subscription_reference='sub_test',test_access_until=? WHERE user_id=?
       """,Timestamp.from(end),other);
   activation.run(null);
   activation.run(null);
