@@ -79,18 +79,20 @@ public class RazorpayMembershipService {
     public Overview overview(UUID actor) {
         AppUser user = users.findById(actor)
             .orElseThrow(() -> error(HttpStatus.UNAUTHORIZED, "Sign in again"));
-        Instant accessUntil = subscriptions.findByUserId(actor)
-            .map(UserSubscription::getMembershipAccessUntil)
-            .orElse(null);
+        boolean available = config.enabled && user.isPlatformAdmin() && user.isEmailVerified();
+        if (!available) {
+            return new Overview(false, user.isEmailVerified(), null, AMOUNT_PAISE, null, null);
+        }
+        Instant accessUntil = subscriptions.findByUserId(actor).map(UserSubscription::getMembershipAccessUntil).orElse(null);
         List<String> pending = db.query(
             "SELECT provider_order_id FROM razorpay_membership_order WHERE user_id=? AND status='CREATED' ORDER BY created_at LIMIT 1",
             (rs, row) -> rs.getString(1),
             actor
         );
         return new Overview(
-            config.enabled,
+            true,
             user.isEmailVerified(),
-            config.enabled && user.isEmailVerified() ? config.keyId : null,
+            config.keyId,
             AMOUNT_PAISE,
             accessUntil,
             pending.isEmpty() ? null : pending.getFirst()
@@ -103,7 +105,7 @@ public class RazorpayMembershipService {
         return tx.execute(status -> {
             AppUser user = users.findByIdForUpdate(actor)
                 .orElseThrow(() -> error(HttpStatus.UNAUTHORIZED, "Sign in again"));
-            requireVerified(user);
+            requireTester(user);
 
             List<Purchase> previous = db.query(
                 "SELECT * FROM razorpay_membership_order WHERE user_id=? AND request_key=?",
@@ -151,6 +153,7 @@ public class RazorpayMembershipService {
         String signature
     ) {
         requireEnabled();
+        requireTester(actor);
         if (orderId == null || paymentId == null || signature == null
             || !orderId.matches("order_[A-Za-z0-9]+")
             || !paymentId.matches("pay_[A-Za-z0-9]+")) {
@@ -184,7 +187,7 @@ public class RazorpayMembershipService {
         return tx.execute(status -> {
             AppUser user = users.findByIdForUpdate(actor)
                 .orElseThrow(() -> error(HttpStatus.UNAUTHORIZED, "Sign in again"));
-            requireVerified(user);
+            requireTester(user);
             Purchase current = db.query(
                 "SELECT * FROM razorpay_membership_order WHERE id=? FOR UPDATE",
                 this::mapPurchase,
@@ -260,8 +263,14 @@ public class RazorpayMembershipService {
         if (!config.enabled) throw error(HttpStatus.SERVICE_UNAVAILABLE, "One-time membership checkout is disabled");
     }
 
-    private void requireVerified(AppUser user) {
+    private void requireTester(AppUser user) {
+        if (!user.isPlatformAdmin()) throw error(HttpStatus.FORBIDDEN, "Administrator access required for membership testing");
         if (!user.isEmailVerified()) throw error(HttpStatus.FORBIDDEN, "Verify your email before purchasing");
+    }
+
+    private void requireTester(UUID actor) {
+        requireTester(users.findById(actor)
+            .orElseThrow(() -> error(HttpStatus.UNAUTHORIZED, "Sign in again")));
     }
 
     private static ResponseStatusException error(HttpStatus status, String message) {
