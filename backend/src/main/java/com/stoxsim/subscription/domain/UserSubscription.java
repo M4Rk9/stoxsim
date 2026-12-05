@@ -146,15 +146,32 @@ public class UserSubscription {
     private Instant billingAccessUntil;
     public Instant getBillingAccessUntil() { return billingAccessUntil; }
     public void setBillingAccessUntil(Instant until) { billingAccessUntil = until; }
+    @Column(name = "membership_access_until")
+    private Instant membershipAccessUntil;
+    public Instant getMembershipAccessUntil() { return membershipAccessUntil; }
+    public void grantMembershipAccessUntil(Instant until, Instant now) {
+        if (until == null || !until.isAfter(now)) throw new IllegalArgumentException("Membership access must end in the future");
+        if (membershipAccessUntil == null || until.isAfter(membershipAccessUntil)) membershipAccessUntil = until;
+        updatedAt = now;
+    }
     public boolean isLiveBilling() { return "RAZORPAY".equals(billingProvider) || "GOOGLE_PLAY".equals(billingProvider); }
     public boolean isPlayLicenseTest() { return PLAY_LICENSE_TEST_PROVIDER.equals(billingProvider); }
     public boolean usesProviderDeadline() { return isLiveBilling() || isPlayLicenseTest(); }
     public SubscriptionPlan effectivePlan() {
-        if (usesProviderDeadline() && (billingAccessUntil == null || !billingAccessUntil.isAfter(Instant.now()))) return SubscriptionPlan.FREE;
-        if (status != SubscriptionStatus.ACTIVE) return SubscriptionPlan.FREE;
-        if (isTestBilling() && (testAccessUntil == null || !Instant.now().isBefore(testAccessUntil)
-            || !user.isPlatformAdmin() || !user.isEmailVerified())) return SubscriptionPlan.FREE;
-        return plan;
+        Instant now = Instant.now();
+        SubscriptionPlan current = plan;
+        if (usesProviderDeadline() && (billingAccessUntil == null || !billingAccessUntil.isAfter(now))) {
+            current = SubscriptionPlan.FREE;
+        } else if (status != SubscriptionStatus.ACTIVE
+            || (isTestBilling() && (testAccessUntil == null || !now.isBefore(testAccessUntil)
+                || !user.isPlatformAdmin() || !user.isEmailVerified()))) {
+            current = SubscriptionPlan.FREE;
+        }
+        if (membershipAccessUntil != null && membershipAccessUntil.isAfter(now)
+            && current != SubscriptionPlan.PRO) {
+            return SubscriptionPlan.PLUS;
+        }
+        return current;
     }
     public SubscriptionPlan effectiveFinwizPlan(Instant now) {
         var effective = effectivePlan();
@@ -162,6 +179,7 @@ public class UserSubscription {
         return effective;
     }
     public boolean hasCurrentAccess(Instant now) {
+        if (membershipAccessUntil != null && membershipAccessUntil.isAfter(now)) return true;
         Instant deadline = usesProviderDeadline() ? billingAccessUntil : currentPeriodEnd;
         return deadline != null && deadline.isAfter(now);
     }

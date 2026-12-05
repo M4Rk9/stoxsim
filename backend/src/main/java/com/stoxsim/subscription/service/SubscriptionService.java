@@ -1,6 +1,7 @@
 package com.stoxsim.subscription.service;
 
 import java.time.Clock;
+import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 
@@ -174,11 +175,18 @@ public class SubscriptionService {
         var subscription = subscriptions.findByUserIdForUpdate(userId).orElse(null);
         if (subscription == null || subscription.effectivePlan() == SubscriptionPlan.FREE) return;
         var plan = subscription.effectivePlan();
+        Instant accountAccessUntil = subscription.getBillingAccessUntil();
+        if (subscription.getMembershipAccessUntil() != null
+            && (accountAccessUntil == null || subscription.getMembershipAccessUntil().isAfter(accountAccessUntil))) {
+            accountAccessUntil = subscription.getMembershipAccessUntil();
+        }
         for (var region : com.stoxsim.market.domain.MarketRegion.values()) {
             var account = accounts.findByUserIdAndMarketRegionAndSandboxPlanAndSandboxSlot(userId, region, plan, 1)
                 .orElseGet(() -> accounts.save(VirtualAccount.sandbox(subscription.getUser(), plan, 1, plan.sandboxCapital(region), null, region)));
             if (subscription.isTestBilling()) account.setTestTradingUntil(subscription.getTestAccessUntil());
-            if (subscription.usesProviderDeadline()) account.setBillingAccessUntil(subscription.getBillingAccessUntil());
+            if (subscription.usesProviderDeadline() || subscription.getMembershipAccessUntil() != null) {
+                account.setBillingAccessUntil(accountAccessUntil);
+            }
             account.activate();
         }
     }

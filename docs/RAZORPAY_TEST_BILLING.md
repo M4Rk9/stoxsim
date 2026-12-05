@@ -9,6 +9,22 @@ they never replace an existing paid subscription or affect standard portfolios o
 competition eligibility. Live keys are rejected at
 startup when this feature is enabled. The ordinary pricing page remains disabled.
 
+The separate one-time membership checkout is test-mode only. When enabled in the
+local Compose environment, verified signed-in learners can purchase 30 days of Plus
+access for ₹49 (4900 paise) from `/billing`. The server verifies the checkout
+signature and then confirms the captured payment, amount, currency and order
+ownership directly with Razorpay before granting access. A dismissed or failed
+checkout can be reopened from the same billing page; confirmed repeat purchases add
+30 days to any still-active membership period. This does not replace or alter
+recurring subscriptions.
+Enable Razorpay automatic payment capture; authorized-but-uncaptured payments are
+intentionally not granted membership access.
+
+Set `STOXSIM_RAZORPAY_MEMBERSHIP_ENABLED=true` and provide `RAZORPAY_KEY_ID` and
+`RAZORPAY_KEY_SECRET` with test-mode credentials in the ignored local `.env`.
+The backend rejects live key IDs for this feature. Production/staging Compose do
+not pass these variables, so membership checkout remains disabled there.
+
 ## Configure on the server
 
 1. In the Razorpay dashboard, switch to **Test mode** and generate test API keys.

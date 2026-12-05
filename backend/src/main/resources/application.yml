@@ -46,6 +46,10 @@ management:
 
 stoxsim:
   billing:
+    membership:
+      enabled: ${STOXSIM_RAZORPAY_MEMBERSHIP_ENABLED:false}
+      key-id: ${RAZORPAY_KEY_ID:}
+      key-secret: ${RAZORPAY_KEY_SECRET:}
     test:
       enabled: ${STOXSIM_BILLING_TEST_ENABLED:false}
       key-id: ${STOXSIM_BILLING_TEST_KEY_ID:}
