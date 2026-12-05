@@ -8,6 +8,8 @@ type Plan = "FREE" | "PLUS" | "PRO";
 interface Catalog { plan: Plan; effectivePlan?: Plan; plans: Array<{ plan: Plan; displayName: string; monthlyPriceInr: number; entitlements: { finwizDescription?: string; finwizTier: string; analyticsTier: string; scenarioCredits: number } }> }
 interface Entry { id: string; provider: "RAZORPAY" | "GOOGLE_PLAY"; plan: Plan; status: string; currentPeriodEnd: string | null; accessUntil: string | null; cancellationStatus: string; providerReference: string | null; managementUrl: string | null; canReopen?: boolean; canCancel?: boolean }
 interface Overview { enabled: boolean; razorpayEnabled: boolean; googlePlayEnabled: boolean; keyId: string | null; entries: Entry[]; checkoutBlocked?: boolean; razorpayBillingCycles?: number }
+interface CheckoutInstance { open(): void; on(event: string, callback: () => void): void }
+declare global { interface Window { Razorpay?: new (options: Record<string, unknown>) => CheckoutInstance } }
 let scriptPromise: Promise<void> | null = null;
 function loadCheckout() {
   if (window.Razorpay) return Promise.resolve();
@@ -96,7 +98,7 @@ export default function BillingPage() {
     {error && <p role="alert" className={styles.error}>{error}</p>}{notice && <p role="status">{notice}</p>}
     {busy && <p role="status">Loading billing…</p>}
     <div className={styles.card}><button className={styles.secondary} disabled={busy} onClick={() => void act(load)}>Reload billing</button>
-      {data && !ready && <p role="status">Website subscriptions are not available yet. Existing subscription access remains managed by the server.</p>}
+      {data && !ready && <p role="status">Website subscriptions are not available yet. {(session()?.user as { platformAdmin?: boolean } | undefined)?.platformAdmin && <a href="/admin/billing">Open test subscriptions</a>}</p>}
       {ready && <><p>Website plans bill monthly for up to {cycles} cycles. You can cancel future renewals. Review the total, applicable taxes and payment schedule before authorising. Read the <a href="/terms">Terms</a> before purchasing.</p>
         {testMode && <p role="status">Test mode — use test payment details. No real charge.</p>}
         <label className={styles.check}><input type="checkbox" checked={consent} onChange={e => setConsent(e.target.checked)} />I have reviewed the monthly renewal terms and want to continue to provider checkout.</label></>}

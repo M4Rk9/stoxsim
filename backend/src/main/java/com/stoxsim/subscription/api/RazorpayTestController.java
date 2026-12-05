@@ -29,6 +29,9 @@ public class RazorpayTestController {
     @PostMapping("/subscriptions") public ResponseEntity<?> create(@AuthenticationPrincipal Jwt jwt,@Valid @RequestBody Checkout body) {
         return ok(service.create(actor(jwt),body.plan(),body.requestKey()));
     }
+    @PostMapping("/subscriptions/{id}/archive") public ResponseEntity<?> archive(@AuthenticationPrincipal Jwt jwt,@PathVariable UUID id) {
+        return ok(service.archive(actor(jwt),id));
+    }
     @PostMapping("/subscriptions/{id}/refresh") public ResponseEntity<?> refresh(@AuthenticationPrincipal Jwt jwt,@PathVariable UUID id) {
         return ok(service.refresh(actor(jwt),id));
     }

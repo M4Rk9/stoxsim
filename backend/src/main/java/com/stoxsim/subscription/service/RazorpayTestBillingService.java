@@ -26,7 +26,7 @@ import tools.jackson.databind.ObjectMapper;
 @Service
 public class RazorpayTestBillingService {
     public record Entry(UUID id,String plan,String providerId,String status,Instant currentPeriodEnd,int paidCount,
-        boolean benefitsEnabled,String benefitStatus,Instant accessUntil,String cancellationStatus,Instant cancelAt) {}
+        boolean benefitsEnabled,String benefitStatus,Instant accessUntil,String cancellationStatus,Instant cancelAt,boolean archived,String checkoutUrl) {}
     public record Overview(boolean enabled,String mode,String keyId,List<Entry> entries,List<PlanResponse> plans) {}
     private static final Set<String> STATES=Set.of("created","authenticated","active","pending","halted","cancelled","completed","expired","paused");
     private static final Set<String> EVENTS=Set.of("subscription.authenticated","subscription.activated","subscription.charged",
@@ -56,7 +56,7 @@ public class RazorpayTestBillingService {
     public Overview overview(UUID actor) {
         admin(actor);
         return new Overview(config.enabled,"TEST",config.enabled?config.keyId:null,
-            db.query("SELECT * FROM razorpay_test_subscription WHERE user_id=? ORDER BY created_at DESC LIMIT 20",this::mapEntry,actor),
+            db.query("SELECT * FROM razorpay_test_subscription WHERE user_id=? ORDER BY archived, created_at DESC LIMIT 20",this::mapEntry,actor),
             List.of(PlanResponse.from(SubscriptionPlan.PLUS), PlanResponse.from(SubscriptionPlan.PRO)));
     }
     public Entry create(UUID actor,String plan,UUID key) {
@@ -74,7 +74,7 @@ public class RazorpayTestBillingService {
                 if(!prior.getFirst().plan().equals(plan)) throw error(HttpStatus.CONFLICT,"Retry key belongs to another plan");
                 return new Reservation(prior.getFirst(),false);
             }
-            Integer open=db.queryForObject("SELECT count(*) FROM razorpay_test_subscription WHERE user_id=? AND status NOT IN ('cancelled','completed','expired')",Integer.class,actor);
+            Integer open=db.queryForObject("SELECT count(*) FROM razorpay_test_subscription WHERE user_id=? AND NOT archived AND status NOT IN ('cancelled','completed','expired')",Integer.class,actor);
             if(open>0) throw error(HttpStatus.CONFLICT,"Finish or cancel the existing test subscription first");
             UUID id=UUID.randomUUID();
             db.update("INSERT INTO razorpay_test_subscription(id,user_id,request_key,plan,provider_plan_id) VALUES (?,?,?,?,?)",id,actor,key,plan,config.planId(plan));
@@ -84,10 +84,22 @@ public class RazorpayTestBillingService {
         var created=provider.create(plan,reservation.entry().id());
         return tx.execute(status->{
             lock(reservation.entry().id());
-            // A webhook may already have reconciled the creation. Fetch current
-            // state instead of overwriting it with the older creation response.
             var current=entry(reservation.entry().id());
-            return apply(current,provider.fetch(created.path("id").asText()));
+            // A webhook can bind the reservation before creation returns.
+            if (current.providerId()!=null) return current;
+            return apply(current,created);
+        });
+    }
+    public Entry archive(UUID actor,UUID id) {
+        admin(actor);enabled();
+        return tx.execute(status->{
+            owned(actor,id);
+            var item=entry(id);
+            if (item.archived()) return item;
+            if (item.benefitsEnabled() || item.paidCount()!=0 || !Set.of("created","CREATING").contains(item.status()))
+                throw error(HttpStatus.CONFLICT,"Only unfinished test checkouts can be set aside");
+            db.update("UPDATE razorpay_test_subscription SET archived=true, checkout_url=NULL WHERE id=?",id);
+            return entry(id);
         });
     }
     public Entry refresh(UUID actor,UUID id) {
@@ -112,6 +124,7 @@ public class RazorpayTestBillingService {
             owned(actor,id);
             var item=entry(id);
             if (enable) {
+                if (item.archived()) throw error(HttpStatus.CONFLICT,"This test has been set aside");
                 if (item.providerId()==null) throw error(HttpStatus.CONFLICT,"Confirm checkout first");
                 item=apply(item,provider.fetch(item.providerId()));
                 if (!item.status().equals("active") || item.paidCount()<1)
@@ -214,6 +227,9 @@ public class RazorpayTestBillingService {
             || !remote.path("notes").path("stoxsim_test_reference").asText().equals(item.id().toString())
             || remote.path("quantity").asInt()!=1 || !STATES.contains(state))
             throw error(HttpStatus.BAD_GATEWAY,"Provider subscription does not match the test checkout");
+        String url=remote.path("short_url").asText("");
+        if (!item.archived() && url.matches("https://(rzp[.]io|rzp[.]to|razorpay[.]com)/[A-Za-z0-9/_-]{1,200}"))
+            db.update("UPDATE razorpay_test_subscription SET checkout_url=? WHERE id=?",url,item.id());
         long end=remote.path("current_end").asLong(0);
         int remaining=remote.path("remaining_count").asInt(-1);
         db.update("UPDATE razorpay_test_subscription SET remaining_cycles=? WHERE id=?",remaining<0?null:remaining,item.id());
@@ -255,7 +271,8 @@ public class RazorpayTestBillingService {
         return new Entry(rs.getObject("id",UUID.class),rs.getString("plan"),rs.getString("provider_id"),
             rs.getString("status"),end==null?null:end.toInstant(),rs.getInt("paid_count"),
             rs.getBoolean("benefits_enabled"),rs.getString("benefit_status"),until==null?null:until.toInstant(),
-            rs.getString("cancellation_status"),cancelAt==null?null:cancelAt.toInstant());
+            rs.getString("cancellation_status"),cancelAt==null?null:cancelAt.toInstant(),
+            rs.getBoolean("archived"),"created".equals(rs.getString("status")) && "NONE".equals(rs.getString("cancellation_status")) ? rs.getString("checkout_url") : null);
     }
     private ResponseStatusException error(HttpStatus status,String message) { return new ResponseStatusException(status,message); }
 }

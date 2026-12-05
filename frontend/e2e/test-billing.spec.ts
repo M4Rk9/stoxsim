@@ -1,6 +1,6 @@
 import { expect, test, type Page, type Route } from "@playwright/test";
 
-const entry = { id: "21212121-2121-4121-8121-212121212121", plan: "PLUS", providerId: "sub_fixture", status: "created", currentPeriodEnd: null, paidCount: 0 };
+const entry = { checkoutUrl: "https://rzp.io/i/fixture", id: "21212121-2121-4121-8121-212121212121", plan: "PLUS", providerId: "sub_fixture", status: "created", currentPeriodEnd: null, paidCount: 0 };
 async function respond(route: Route, status: number, body: unknown) {
   await route.fulfill({ status: route.request().method() === "OPTIONS" ? 204 : status,
     headers: { "Content-Type": "application/json", "Access-Control-Allow-Origin": route.request().headers().origin ?? "http://localhost:3000",
@@ -26,7 +26,7 @@ test("disabled and forbidden responses never offer checkout", async ({ page }) =
   await expect(page.getByRole("main").getByRole("alert")).toContainText("Administrator access required");
   await expect(page.getByRole("button", { name: "Test Plus", exact: true })).toHaveCount(0);
 });
-test("consent gates checkout and browser success does not mark payment confirmed", async ({ page }) => {
+test("consent gates checkout and a hosted link does not mark payment confirmed", async ({ page }) => {
   await session(page);
   let created = false;
   let requestKey = "";
@@ -38,18 +38,16 @@ test("consent gates checkout and browser success does not mark payment confirmed
     if (route.request().method() === "POST") { created = true; requestKey = route.request().postDataJSON().requestKey; }
     await respond(route, 200, entry);
   });
-  await page.route("https://checkout.razorpay.com/v1/checkout.js", route => route.fulfill({ contentType: "application/javascript",
-    body: 'window.Razorpay = class { constructor(options) { this.options=options; } on() {} open() { this.options.handler({razorpay_payment_id:"untrusted"}); } };' }));
   await page.goto("/admin/billing");
   await expect(page.getByText("Plus ₹199/month · Pro ₹499/month")).toBeVisible();
   await expect(page.getByRole("button", { name: "Test Plus", exact: true })).toBeDisabled();
   await page.getByRole("checkbox").check();
   await page.getByRole("button", { name: "Test Plus", exact: true }).click();
-  await expect(page.getByText("Checkout returned successfully. Refresh status to verify it with Razorpay.")).toBeVisible();
+  await expect(page.getByRole("link", { name: "Continue on Razorpay (test)" })).toHaveAttribute("href", entry.checkoutUrl);
   await expect(page.getByRole("heading", { name: "PLUS · created" })).toBeVisible();
   await expect(page.getByText("Confirmed payments: 0")).toBeVisible();
   expect(requestKey).toMatch(/^[0-9a-f-]{36}$/);
-  await expect(page.getByRole("button", { name: "Test Pro", exact: true })).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Test Pro", exact: true })).toHaveCount(0);
 });
 test("pending creation can be reconciled and cancellation requires confirmation", async ({ page }) => {
   await session(page);
