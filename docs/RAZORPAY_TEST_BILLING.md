@@ -22,8 +22,19 @@ intentionally not granted membership access.
 
 Set `STOXSIM_RAZORPAY_MEMBERSHIP_ENABLED=true` and provide `RAZORPAY_KEY_ID` and
 `RAZORPAY_KEY_SECRET` with test-mode credentials in the ignored local `.env`.
-The backend rejects live key IDs for this feature. Production/staging Compose do
-not pass these variables, so membership checkout remains disabled there.
+The backend rejects live key IDs for this feature, and the server allows this
+checkout only for verified platform administrators. Production Compose accepts
+the same three variables; the production `.env.example` keeps checkout disabled
+until an operator explicitly opts in. Staging Compose does not pass them.
+
+To test on the production site after deploying this change, edit the protected
+production VPS `.env` (mode 600) and set `STOXSIM_RAZORPAY_MEMBERSHIP_ENABLED=true`
+with the test key pair in `RAZORPAY_KEY_ID` and `RAZORPAY_KEY_SECRET`, then recreate
+the backend using the normal production deployment procedure. Only verified
+platform administrators can see or use this checkout; other accounts receive no
+test key or order access. Enable automatic capture in the Razorpay test dashboard.
+Set the feature flag back to `false` and recreate the backend when testing is
+finished. Do not configure live credentials for this feature.
 
 ## Configure on the server
 
