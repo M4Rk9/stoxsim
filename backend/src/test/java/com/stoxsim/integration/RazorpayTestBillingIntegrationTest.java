@@ -95,6 +95,7 @@ class RazorpayTestBillingIntegrationTest {
     @Test void retriesAreIdempotentAndOnlyOneSubscriptionCanBeOpen() {
         UUID key=UUID.randomUUID();
         var first=service.create(admin,"PLUS",key);
+        assertThat(first.checkoutUrl()).isEqualTo("https://rzp.io/i/fixture");
         assertThat(service.create(admin,"PLUS",key).id()).isEqualTo(first.id());
         verify(provider,times(1)).create(anyString(),any());
         expectStatus(409,()->service.create(admin,"PLUS",UUID.randomUUID()));
@@ -141,7 +142,7 @@ class RazorpayTestBillingIntegrationTest {
         service.webhook(raw,sign(raw),"evt_delayed");
         assertThat(service.overview(admin).entries().getFirst().status()).isEqualTo("cancelled");
         assertThat(db.queryForObject("SELECT count(*) FROM razorpay_test_event",Integer.class)).isEqualTo(2);
-        verify(provider,times(3)).fetch("sub_fixture"); // create + two unique events
+        verify(provider,times(2)).fetch("sub_fixture"); // two unique events
         assertThat(db.queryForMap("SELECT * FROM app_user WHERE id=?",admin)).isEqualTo(before);
         assertThat(db.queryForMap("SELECT * FROM user_subscription WHERE user_id=?",admin)).isEqualTo(subscriptionBefore);
         assertThat(db.queryForObject("SELECT count(*) FROM virtual_account WHERE user_id=?",Integer.class,admin)).isZero();
@@ -374,7 +375,7 @@ class RazorpayTestBillingIntegrationTest {
         return user.getId();
     }
     private JsonNode resource(UUID id,String state) {
-        return json.readTree("{\"id\":\"sub_fixture\",\"plan_id\":\"plan_plus\",\"quantity\":1,\"status\":\""+state+
+        return json.readTree("{\"short_url\":\"https://rzp.io/i/fixture\",\"id\":\"sub_fixture\",\"plan_id\":\"plan_plus\",\"quantity\":1,\"status\":\""+state+
             "\",\"paid_count\":1,\"current_end\":"+Instant.now().plus(Duration.ofDays(30)).getEpochSecond()+",\"notes\":{\"stoxsim_test_reference\":\""+id+"\"}}");
     }
     private byte[] event(UUID id) {
