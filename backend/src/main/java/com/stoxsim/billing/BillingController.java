@@ -23,6 +23,15 @@ public class BillingController {
     @GetMapping public ResponseEntity<?> overview(@AuthenticationPrincipal Jwt jwt){return ok(billing.overview(actor(jwt)));}
     @GetMapping("/play/config") public ResponseEntity<?> playConfig(@AuthenticationPrincipal Jwt jwt){return ok(billing.playConfig(actor(jwt)));}
     @PostMapping("/subscriptions") public ResponseEntity<?> create(@AuthenticationPrincipal Jwt jwt,@Valid @RequestBody Checkout body){return ok(billing.create(actor(jwt),body.plan(),body.requestKey()));}
+    public record SubscriptionPayment(
+        @NotBlank @Pattern(regexp="pay_[A-Za-z0-9]{1,100}") String paymentId,
+        @NotBlank @Pattern(regexp="[a-fA-F0-9]{64}") String signature) {}
+
+    @PostMapping("/subscriptions/{id}/verify")
+    public ResponseEntity<LiveBillingService.Entry> verifySubscription(@AuthenticationPrincipal Jwt jwt,
+            @PathVariable UUID id, @Valid @RequestBody SubscriptionPayment payment) {
+        return ok(billing.verifyCheckout(actor(jwt), id, payment.paymentId(), payment.signature()));
+    }
     @PostMapping("/subscriptions/{id}/refresh") public ResponseEntity<?> refresh(@AuthenticationPrincipal Jwt jwt,@PathVariable UUID id){return ok(billing.refresh(actor(jwt),id));}
     @PostMapping("/subscriptions/{id}/cancel") public ResponseEntity<?> cancel(@AuthenticationPrincipal Jwt jwt,@PathVariable UUID id){return ok(billing.cancel(actor(jwt),id));}
     @PostMapping("/subscriptions/{id}/reconcile") public ResponseEntity<?> reconcile(@AuthenticationPrincipal Jwt jwt,@PathVariable UUID id,@Valid @RequestBody Reconcile body){return ok(billing.reconcile(actor(jwt),id,body.providerReference()));}

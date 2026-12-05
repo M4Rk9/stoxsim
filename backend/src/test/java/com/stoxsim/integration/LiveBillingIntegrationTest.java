@@ -6,6 +6,7 @@ import static org.springframework.security.test.web.servlet.setup.SecurityMockMv
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 import java.time.*;
+import java.nio.charset.StandardCharsets;
 import java.sql.Timestamp;
 import java.util.*;
 import javax.crypto.Mac;
@@ -136,6 +137,11 @@ class LiveBillingIntegrationTest {
   db.update("UPDATE billing_purchase SET paid_through=now()-interval '1 day' WHERE id=?",checkout.id());
   assertThat(billing.refresh(actor,checkout.id()).status()).isEqualTo("EXPIRED");
   assertThat(billing.overview(actor).checkoutBlocked()).isFalse();
+  when(razorpay.create(anyString(),any())).thenAnswer(call ->
+      razor(call.getArgument(1),"created",0).put("id","sub_next"));
+  var nextCheckout=billing.create(actor,"PLUS",UUID.randomUUID());
+  assertThat(nextCheckout.providerReference()).isEqualTo("sub_next");
+  assertThat(nextCheckout.id()).isNotEqualTo(checkout.id());
   assertThat(subscriptions.current(actor).effectivePlan()).isEqualTo(SubscriptionPlan.FREE);
   assertThat(accounts.findSandboxesByUserId(actor)).allMatch(account->!account.isActive());
  }
@@ -218,7 +224,60 @@ class LiveBillingIntegrationTest {
 
  @Test void capturedPaymentGrantsSeparatePortfoliosAndPreservesCreditsOnReplay(){var entry=billing.create(actor,"PLUS",UUID.randomUUID());paid(entry);assertThat(billing.refresh(actor,entry.id()).accessUntil()).isEqualTo(end);assertThat(entitlementRows.findByUserId(actor).orElseThrow().effectivePlan()).isEqualTo(SubscriptionPlan.PLUS);assertThat(accounts.findSandboxesByUserId(actor)).hasSize(2);db.update("UPDATE user_subscription SET scenario_paid_used=3 WHERE user_id=?",actor);billing.refresh(actor,entry.id());assertThat(db.queryForObject("SELECT scenario_paid_used FROM user_subscription WHERE user_id=?",Integer.class,actor)).isEqualTo(3);payment.put("status","authorized");assertThat(billing.refresh(actor,entry.id()).accessUntil()).isNull();}
  @Test void fixedGraceAndOutageCannotExtendExpiredAccess(){var entry=billing.create(actor,"PLUS",UUID.randomUUID());paid(entry);billing.refresh(actor,entry.id());remote.put("status","pending");assertThat(billing.refresh(actor,entry.id()).accessUntil()).isEqualTo(end.plus(Duration.ofHours(72)));assertThat(billing.refresh(actor,entry.id()).accessUntil()).isEqualTo(end.plus(Duration.ofHours(72)));db.update("UPDATE billing_purchase SET access_until=?,paid_through=? WHERE id=?",Timestamp.from(Instant.now().minusSeconds(1)),Timestamp.from(Instant.now().minus(Duration.ofDays(4))),entry.id());when(razorpay.fetch(anyString())).thenThrow(new ResponseStatusException(HttpStatus.BAD_GATEWAY,"Unavailable"));billing.reconcileDue();assertThat(entitlementRows.findByUserId(actor).orElseThrow().effectivePlan()).isEqualTo(SubscriptionPlan.FREE);assertThat(accounts.findSandboxesByUserId(actor)).allMatch(a->!a.isActive());}
- @Test void renewalRefillsOnceAndWrongInvoiceCannotGrant(){var entry=billing.create(actor,"PLUS",UUID.randomUUID());paid(entry);billing.refresh(actor,entry.id());db.update("UPDATE user_subscription SET scenario_paid_used=3 WHERE user_id=?",actor);end=end.plus(Duration.ofDays(30));remote.put("current_end",end.getEpochSecond()).put("paid_count",2);billing.refresh(actor,entry.id());assertThat(db.queryForObject("SELECT scenario_paid_used FROM user_subscription WHERE user_id=?",Integer.class,actor)).isZero();payment.put("invoice_id","inv_foreign");expectStatus(502,()->billing.refresh(actor,entry.id()));}
+ @Test void renewalRequiresANewCapturedChargeAndRefillsOnce() {
+  var entry=billing.create(actor,"PLUS",UUID.randomUUID());
+  paid(entry);
+  billing.refresh(actor,entry.id());
+  db.update("UPDATE user_subscription SET scenario_paid_used=3 WHERE user_id=?",actor);
+  Instant next=end.plus(Duration.ofDays(30));
+  remote.put("current_end",next.getEpochSecond()).put("paid_count",2);
+  assertThat(billing.refresh(actor,entry.id()).accessUntil()).isEqualTo(end);
+  var invoice=json.createObjectNode().put("id","inv_next").put("payment_id","pay_next")
+      .put("subscription_id","sub_fixture").put("paid_at",next.getEpochSecond()).put("status","paid");
+  var list=json.createObjectNode();
+  list.putArray("items").add(invoice);
+  when(razorpay.invoices("sub_fixture")).thenReturn(list);
+  payment.put("id","pay_next").put("invoice_id","inv_foreign");
+  when(razorpay.payment("pay_next")).thenReturn(payment);
+  expectStatus(502,()->billing.refresh(actor,entry.id()));
+  payment.put("invoice_id","inv_next");
+  assertThat(billing.refresh(actor,entry.id()).accessUntil()).isEqualTo(next);
+  assertThat(db.queryForObject("SELECT scenario_paid_used FROM user_subscription WHERE user_id=?",Integer.class,actor)).isZero();
+ }
+ @Autowired RazorpayLiveActivation activation;
+ @Test void liveStartupRetiresTestAccessAndPreservesRealPurchase() {
+  var entry=billing.create(actor,"PLUS",UUID.randomUUID());
+  paid(entry);
+  billing.refresh(actor,entry.id());
+  db.update("UPDATE user_subscription SET membership_access_until=? WHERE user_id IN (?,?)",Timestamp.from(end),actor,other);
+  UUID testId=UUID.randomUUID();
+  db.update("""
+      INSERT INTO razorpay_test_subscription(id,user_id,request_key,plan,provider_plan_id,provider_id,status,benefits_enabled)
+      VALUES (?,?,?,'PRO','plan_test','sub_test','active',true)
+      """,testId,other,UUID.randomUUID());
+  db.update("""
+      UPDATE user_subscription SET plan='PRO',subscription_status='ACTIVE',billing_provider='RAZORPAY_TEST',
+        provider_subscription_reference='sub_test',test_access_until=? WHERE user_id=?
+      """,Timestamp.from(end),other);
+  activation.run(null);
+  activation.run(null);
+  assertThat(subscriptions.current(actor).effectivePlan()).isEqualTo(SubscriptionPlan.PLUS);
+  assertThat(subscriptions.current(other).effectivePlan()).isEqualTo(SubscriptionPlan.FREE);
+  assertThat(db.queryForObject("SELECT benefits_enabled FROM razorpay_test_subscription WHERE id=?",Boolean.class,testId)).isFalse();
+ }
+ @Test void verifyCheckoutUsesStoredSubscriptionAndStillRequiresCapturedInvoice() throws Exception {
+  var entry=billing.create(actor,"PLUS",UUID.randomUUID());
+  var mac=Mac.getInstance("HmacSHA256");
+  mac.init(new SecretKeySpec("fixture-secret".getBytes(StandardCharsets.UTF_8),"HmacSHA256"));
+  String signature=HexFormat.of().formatHex(mac.doFinal("pay_fixture|sub_fixture".getBytes(StandardCharsets.UTF_8)));
+  expectStatus(404,()->billing.verifyCheckout(other,entry.id(),"pay_fixture",signature));
+  expectStatus(400,()->billing.verifyCheckout(actor,entry.id(),"pay_other",signature));
+  assertThat(billing.verifyCheckout(actor,entry.id(),"pay_fixture",signature).accessUntil()).isNull();
+  paid(entry);
+  assertThat(billing.verifyCheckout(actor,entry.id(),"pay_fixture",signature).accessUntil()).isEqualTo(end);
+  assertThat(billing.verifyCheckout(actor,entry.id(),"pay_fixture",signature).accessUntil()).isEqualTo(end);
+  assertThat(db.queryForObject("SELECT count(*) FROM billing_charge",Integer.class)).isOne();
+ }
  @Test void cancellationRequiresAcknowledgementAndIsIdempotent(){var entry=billing.create(actor,"PLUS",UUID.randomUUID());paid(entry);billing.refresh(actor,entry.id());expectStatus(409,()->guard.requireDeletionAllowed(actor));when(razorpay.cancel("sub_fixture",true)).thenThrow(new ResponseStatusException(HttpStatus.BAD_GATEWAY,"Timeout"));expectStatus(502,()->billing.cancel(actor,entry.id()));expectStatus(409,()->guard.requireDeletionAllowed(actor));doAnswer(c->remote).when(razorpay).cancel("sub_fixture",true);var canceled=billing.cancel(actor,entry.id());assertThat(canceled.cancellationStatus()).isEqualTo("CONFIRMED");assertThat(canceled.accessUntil()).isEqualTo(end);guard.requireDeletionAllowed(actor);billing.cancel(actor,entry.id());verify(razorpay,times(2)).cancel("sub_fixture",true);}
  @Test void anExistingPlayTokenKeepsItsOriginalBasePlan() {
   var first=playResource(actor,"SUBSCRIPTION_STATE_ACTIVE","ACKNOWLEDGEMENT_STATE_ACKNOWLEDGED");

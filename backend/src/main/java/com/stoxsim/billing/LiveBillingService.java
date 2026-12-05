@@ -100,6 +100,19 @@ public class LiveBillingService {
         if(!item.plan.equals(plan)||!item.provider.equals("RAZORPAY"))throw error(HttpStatus.CONFLICT,"Retry key belongs to another purchase");
         return item;
     }
+    public Entry verifyCheckout(UUID actor, UUID id, String paymentId, String signature) {
+        requireRazorpay();
+        return tx.execute(status -> {
+            Row purchase = owned(actor, id);
+            if (!"RAZORPAY".equals(purchase.provider) || purchase.reference == null)
+                throw error(HttpStatus.CONFLICT, "Razorpay checkout is unavailable");
+            // Use the subscription bound to the authenticated owner's reservation.
+            byte[] message = (paymentId + "|" + purchase.reference).getBytes(java.nio.charset.StandardCharsets.UTF_8);
+            if (!RazorpaySignature.valid(message, signature, config.keySecret))
+                throw error(HttpStatus.BAD_REQUEST, "Checkout signature did not match");
+            return refreshLocked(purchase);
+        });
+    }
     public Entry refresh(UUID actor,UUID id){return tx.execute(s->refreshLocked(owned(actor,id)));}
     public Entry reconcile(UUID actor, UUID id, String reference) {
         learner(actor);
@@ -259,9 +272,13 @@ public class LiveBillingService {
     private Entry applyRazorpay(Row item,JsonNode remote){
         requireRazorpay();validateRazorpayIdentity(item,remote);String reference=remote.path("id").asText(),state=remote.path("status").asText();
         if(!Set.of("created","authenticated","active","pending","halted","paused","cancelled","completed","expired").contains(state))throw error(HttpStatus.BAD_GATEWAY,"Unknown subscription state");
-        Instant end=epoch(remote.path("current_end").asLong(0));int paidCount=remote.path("paid_count").asInt(0);boolean captured=verifyLatestCharge(item,reference);Instant paid=item.paidThrough;
+        Instant end=epoch(remote.path("current_end").asLong(0));int paidCount=remote.path("paid_count").asInt(0);String capturedId=latestCapturedCharge(item,reference);boolean captured=capturedId!=null;Instant paid=item.paidThrough;
         boolean ended=Set.of("cancelled","completed","expired").contains(state);
-        if((state.equals("active")||ended)&&captured&&end!=null&&paidCount>item.paidCount)paid=end;
+        boolean advance = (state.equals("active") || ended) && captured && end != null
+            && (paid == null || end.isAfter(paid)) && paidCount > item.paidCount
+            && db.update("UPDATE billing_charge SET period_applied=true WHERE provider='RAZORPAY' AND purchase_id=? AND charge_id=? AND NOT period_applied",
+                item.id, capturedId) == 1;
+        if (advance) paid=end;
         String cancellation=item.cancellation;if(cancellation.equals("REQUESTED")&&ended)cancellation="CONFIRMED";
         String status=switch(state){case "active"->"ACTIVE";case "pending"->"GRACE";case "created","authenticated"->"PENDING";case "cancelled","completed","expired"->"CANCELED";default->"PAST_DUE";};
         Instant access=null;if(paid!=null&&state.equals("active")&&captured)access=paid;if(paid!=null&&state.equals("pending")&&captured)access=paid.plus(Duration.ofHours(72));
@@ -272,13 +289,15 @@ public class LiveBillingService {
         if(Boolean.TRUE.equals(db.queryForObject("SELECT revoked FROM billing_purchase WHERE id=?",Boolean.class,item.id))){access=null;status="REVOKED";}
         if(access!=null&&!access.isAfter(clock.instant())){access=null;status="EXPIRED";}
         boolean stopped=cancellation.equals("CONFIRMED")||ended;
-        db.update("UPDATE billing_purchase SET provider_reference=?,status=?,paid_through=?,access_until=?,verified_paid_count=?,cancellation_status=?,remaining_cycles=?,renewal_stopped=?,updated_at=now() WHERE id=?",reference,status,ts(paid),ts(access),paidCount>item.paidCount&&captured&&end!=null&&(state.equals("active")||ended)?paidCount:item.paidCount,cancellation,remote.path("remaining_count").isInt()?remote.path("remaining_count").asInt():null,stopped,item.id);
+        db.update("UPDATE billing_purchase SET provider_reference=?,status=?,paid_through=?,access_until=?,verified_paid_count=?,cancellation_status=?,remaining_cycles=?,renewal_stopped=?,updated_at=now() WHERE id=?",reference,status,ts(paid),ts(access),advance?paidCount:item.paidCount,cancellation,remote.path("remaining_count").isInt()?remote.path("remaining_count").asInt():null,stopped,item.id);
         project(item.id);return view(row(item.id));}
     /** Charge coverage is explicitly limited to invoices observed by this bounded reconciliation. */
-    private boolean verifyLatestCharge(Row item,String reference){
+    private String latestCapturedCharge(Row item,String reference){
         JsonNode invoices=razorpay.invoices(reference).path("items");if(!invoices.isArray()||invoices.size()>100)throw error(HttpStatus.BAD_GATEWAY,"Invalid invoice response");JsonNode latest=null;
         for(JsonNode invoice:invoices){if(!invoice.path("subscription_id").asText().equals(reference))throw error(HttpStatus.BAD_GATEWAY,"Invoice ownership mismatch");if(!invoice.path("status").asText().equals("paid"))continue;if(latest==null||invoice.path("paid_at").asLong()>latest.path("paid_at").asLong())latest=invoice;}
-        if(latest==null)return false;return verifyCharge(item,reference,latest,razorpay.payment(latest.path("payment_id").asText()));}
+        if(latest==null)return null;
+        String paymentId=latest.path("payment_id").asText();
+        return verifyCharge(item,reference,latest,razorpay.payment(paymentId)) ? paymentId : null;}
     private boolean verifyCharge(Row item,String reference,JsonNode latest,JsonNode payment){
         String paymentId=latest.path("payment_id").asText();
         if(!latest.path("subscription_id").asText().equals(reference)||!latest.path("status").asText().equals("paid"))throw error(HttpStatus.BAD_GATEWAY,"Invoice ownership mismatch");
