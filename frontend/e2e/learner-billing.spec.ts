@@ -9,6 +9,9 @@ async function respond(route: Route, body: unknown, status = 200) {
 async function signedIn(page: Page) {
   await page.addInitScript(() => sessionStorage.setItem("stoxsim-session", JSON.stringify({ accessToken: "fixture", user: { id: "billing-user", email: "billing@example.test", displayName: "Billing Learner", emailVerified: true, accounts: [] } })));
   await page.route("**/api/v1/subscription", route => respond(route, catalog));
+  await page.route("**/api/v1/billing/membership", route => respond(route, {
+    enabled: false, emailVerified: true, keyId: null, amountPaise: 4900, accessUntil: null, pendingOrderId: null,
+  }));
 }
 test("disabled billing never opens provider checkout", async ({ page }) => {
   await signedIn(page); let checkoutCalls = 0;
@@ -19,6 +22,57 @@ test("disabled billing never opens provider checkout", async ({ page }) => {
   await expect(page.getByRole("button", { name: "Choose Pro", exact: true })).toBeDisabled();
   await expect(page.getByText("₹199/month")).toBeVisible(); await expect(page.getByText("₹499/month")).toBeVisible();
   expect(checkoutCalls).toBe(0);
+});
+
+test("one-time membership verifies checkout with the backend before showing Plus access", async ({ page }) => {
+  await signedIn(page);
+  let membership = { enabled: true, emailVerified: true, keyId: "rzp_test_fixture", amountPaise: 4900, accessUntil: null as string | null, pendingOrderId: null as string | null };
+  let verified: Record<string, string> | null = null;
+  await page.route("**/api/v1/billing", route => respond(route, { enabled: false, razorpayEnabled: false, googlePlayEnabled: false, keyId: null, entries: [] }));
+  await page.route("**/api/v1/billing/membership", route => respond(route, membership));
+  await page.route("**/api/v1/billing/membership/orders", async route => {
+    expect(route.request().postDataJSON().requestKey).toMatch(/^[0-9a-f-]{36}$/);
+    await respond(route, { orderId: "order_fixture", amount: 4900, currency: "INR" });
+  });
+  await page.route("**/api/v1/billing/membership/verify", async route => {
+    verified = route.request().postDataJSON();
+    membership = { ...membership, accessUntil: "2099-01-01T00:00:00Z" };
+    await respond(route, { accessUntil: membership.accessUntil });
+  });
+  await page.route("https://checkout.razorpay.com/v1/checkout.js", route => route.fulfill({
+    contentType: "application/javascript",
+    body: 'window.Razorpay = class { constructor(options) { this.options=options; } on() {} open() { window.checkoutOrder=this.options.order_id; this.options.handler({razorpay_order_id:"order_fixture",razorpay_payment_id:"pay_fixture",razorpay_signature:"a".repeat(64)}); } };',
+  }));
+  await page.goto("/billing");
+  await page.getByRole("button", { name: "Get 30 days of Plus" }).click();
+  await expect(page.getByRole("status").filter({ hasText: "Payment verified. Plus membership is active until" })).toBeVisible();
+  expect(await page.evaluate(() => Reflect.get(window, "checkoutOrder"))).toBe("order_fixture");
+  expect(verified).toEqual({
+    razorpay_order_id: "order_fixture",
+    razorpay_payment_id: "pay_fixture",
+    razorpay_signature: "a".repeat(64),
+  });
+  await expect(page.getByText(/Plus membership active until/)).toBeVisible();
+});
+
+test("failed one-time payment shows an error without calling verification", async ({ page }) => {
+  await signedIn(page);
+  let verifications = 0;
+  await page.route("**/api/v1/billing", route => respond(route, { enabled: false, razorpayEnabled: false, googlePlayEnabled: false, keyId: null, entries: [] }));
+  await page.route("**/api/v1/billing/membership", route => respond(route, {
+    enabled: true, emailVerified: true, keyId: "rzp_test_fixture", amountPaise: 4900, accessUntil: null, pendingOrderId: null,
+  }));
+  await page.route("**/api/v1/billing/membership/orders", route => respond(route, { orderId: "order_fixture", amount: 4900, currency: "INR" }));
+  await page.route("**/api/v1/billing/membership/verify", async route => { verifications++; await respond(route, {}); });
+  await page.route("https://checkout.razorpay.com/v1/checkout.js", route => route.fulfill({
+    contentType: "application/javascript",
+    body: 'window.Razorpay = class { constructor(options) { this.options=options; } on(event, callback) { this.failed=callback; } open() { this.failed(); this.options.modal.ondismiss(); } };',
+  }));
+  await page.goto("/billing");
+  await page.getByRole("button", { name: "Get 30 days of Plus" }).click();
+  await expect(page.locator("main p[role=alert]")).toContainText("Payment failed. No Plus access was granted");
+  await expect(page.getByRole("status").filter({ hasText: "Checkout closed. No payment was confirmed" })).toBeVisible();
+  expect(verifications).toBe(0);
 });
 
 test("untrusted checkout success refreshes provider state without granting access", async ({ page }) => {

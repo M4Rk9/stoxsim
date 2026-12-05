@@ -75,6 +75,19 @@ class SubscriptionServiceTest {
     }
 
     @Test
+    void oneTimeMembershipGrantsPlusUntilItsVerifiedExpiry() {
+        var subscription = new UserSubscription(mock(AppUser.class));
+        Instant now = Instant.now();
+        Instant expiry = now.plusSeconds(30L * 24 * 60 * 60);
+
+        subscription.grantMembershipAccessUntil(expiry, now);
+
+        assertThat(subscription.effectivePlan()).isEqualTo(SubscriptionPlan.PLUS);
+        assertThat(subscription.hasCurrentAccess(now)).isTrue();
+        assertThat(subscription.getMembershipAccessUntil()).isEqualTo(expiry);
+    }
+
+    @Test
     void nonActiveProviderStateLocksExistingSandboxes() {
         AppUser user = mock(AppUser.class);
         UserSubscription subscription = new UserSubscription(user);

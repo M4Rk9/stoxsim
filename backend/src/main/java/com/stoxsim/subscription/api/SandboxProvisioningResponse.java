@@ -18,12 +18,13 @@ public record SandboxProvisioningResponse(
         UserSubscription subscription,
         List<AccountResponse> sandboxes
     ) {
+        var plan = subscription.effectivePlan();
         int current = (int) sandboxes.stream()
             .filter(account -> account.accountKind() == AccountKind.SANDBOX)
-            .filter(account -> account.sandboxPlan() == subscription.getPlan())
+            .filter(account -> account.sandboxPlan() == plan)
             .filter(account -> account.marketRegion() == com.stoxsim.market.domain.MarketRegion.INDIA)
             .count();
-        int maximum = subscription.getPlan().maximumSandboxPortfolios();
+        int maximum = plan.maximumSandboxPortfolios();
         SandboxProvisioningStatus status = status(subscription, current, maximum);
         return new SandboxProvisioningResponse(
             status == SandboxProvisioningStatus.AVAILABLE,

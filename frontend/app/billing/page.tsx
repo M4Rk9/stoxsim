@@ -8,8 +8,22 @@ type Plan = "FREE" | "PLUS" | "PRO";
 interface Catalog { plan: Plan; effectivePlan?: Plan; plans: Array<{ plan: Plan; displayName: string; monthlyPriceInr: number; entitlements: { finwizDescription?: string; finwizTier: string; analyticsTier: string; scenarioCredits: number } }> }
 interface Entry { id: string; provider: "RAZORPAY" | "GOOGLE_PLAY"; plan: Plan; status: string; currentPeriodEnd: string | null; accessUntil: string | null; cancellationStatus: string; providerReference: string | null; managementUrl: string | null; canReopen?: boolean; canCancel?: boolean }
 interface Overview { enabled: boolean; razorpayEnabled: boolean; googlePlayEnabled: boolean; keyId: string | null; entries: Entry[]; checkoutBlocked?: boolean; razorpayBillingCycles?: number }
+interface Membership { enabled: boolean; emailVerified: boolean; keyId: string | null; amountPaise: number; accessUntil: string | null; pendingOrderId: string | null }
+interface RazorpayPayment { razorpay_order_id: string; razorpay_payment_id: string; razorpay_signature: string }
+interface MembershipOrder { orderId: string; amount: number; currency: string }
 interface CheckoutInstance { open(): void; on(event: string, callback: () => void): void }
-declare global { interface Window { Razorpay?: new (options: Record<string, unknown>) => CheckoutInstance } }
+interface CheckoutOptions {
+  key: string;
+  name: string;
+  description: string;
+  subscription_id?: string;
+  order_id?: string;
+  amount?: number;
+  currency?: string;
+  handler?: (payment: RazorpayPayment) => void;
+  modal?: { ondismiss?: () => void };
+}
+declare global { interface Window { Razorpay?: new (options: CheckoutOptions) => CheckoutInstance } }
 let scriptPromise: Promise<void> | null = null;
 function loadCheckout() {
   if (window.Razorpay) return Promise.resolve();
@@ -37,12 +51,16 @@ function canCancel(item: Entry) {
 }
 
 export default function BillingPage() {
-  const [data, setData] = useState<Overview | null>(null), [catalog, setCatalog] = useState<Catalog | null>(null);
+  const [data, setData] = useState<Overview | null>(null), [catalog, setCatalog] = useState<Catalog | null>(null), [membership, setMembership] = useState<Membership | null>(null);
   const [busy, setBusy] = useState(true), [consent, setConsent] = useState(false), [error, setError] = useState(""), [notice, setNotice] = useState("");
   async function load() {
-    const [billing, plans] = await Promise.all([authenticatedRequest<Overview>("billing"), authenticatedRequest<Catalog>("subscription")]);
+    const [billing, plans, member] = await Promise.all([
+      authenticatedRequest<Overview>("billing"),
+      authenticatedRequest<Catalog>("subscription"),
+      authenticatedRequest<Membership>("billing/membership"),
+    ]);
     if (!Array.isArray(billing?.entries) || !Array.isArray(plans?.plans)) throw new Error("Billing information is temporarily unavailable.");
-    setData(billing); setCatalog(plans);
+    setData(billing); setCatalog(plans); setMembership(member);
   }
   async function act(action: () => Promise<void>) {
     setBusy(true); setError(""); setNotice("");
@@ -93,6 +111,43 @@ export default function BillingPage() {
     else if (canReopen(item)) await open(item);
     else setNotice("Checkout creation is awaiting provider verification. Keep this attempt; do not start another subscription.");
   }
+  async function createMembershipOrder() {
+    const owner = session()?.user.id;
+    if (!membership?.enabled || !membership.emailVerified || !membership.keyId || !owner) {
+      throw new Error("One-time membership checkout is unavailable. Verify your email and reload billing.");
+    }
+    await loadCheckout();
+    if (session()?.user.id !== owner) throw new Error("Your account changed. Reopen billing.");
+    if (!window.Razorpay) throw new Error("Checkout is unavailable.");
+    const order = await authenticatedRequest<MembershipOrder>("billing/membership/orders", {
+      method: "POST",
+      body: JSON.stringify({ requestKey: crypto.randomUUID() }),
+    }, owner);
+    const checkout = new window.Razorpay({
+      key: membership.keyId,
+      order_id: order.orderId,
+      amount: order.amount,
+      currency: order.currency,
+      name: "StoxSim",
+      description: "Exclusive membership · 30 days of Plus",
+      handler: payment => {
+        if (session()?.user.id !== owner) return;
+        void act(async () => {
+          const verified = await authenticatedRequest<{ accessUntil: string }>("billing/membership/verify", {
+            method: "POST",
+            body: JSON.stringify(payment),
+          }, owner);
+          if (session()?.user.id !== owner) return;
+          await load();
+          setNotice(`Payment verified. Plus membership is active until ${new Date(verified.accessUntil).toLocaleString()}.`);
+        });
+      },
+      modal: { ondismiss: () => setNotice("Checkout closed. No payment was confirmed; you can reopen membership checkout here.") },
+    });
+    checkout.on("payment.failed", () => setError("Payment failed. No Plus access was granted; you can retry checkout."));
+    checkout.open();
+  }
+  const membershipActive = Boolean(membership?.accessUntil && Date.parse(membership.accessUntil) > Date.now());
   return <main className={shell.shell} id="main-content" tabIndex={-1} aria-busy={busy}>
     <header><a href="/settings#plan">Account settings</a><h1>Plans and billing</h1><p>Choose the learning tools you need. Your practice balances are virtual money.</p></header>
     {error && <p role="alert" className={styles.error}>{error}</p>}{notice && <p role="status">{notice}</p>}
@@ -104,6 +159,15 @@ export default function BillingPage() {
         <label className={styles.check}><input type="checkbox" checked={consent} onChange={e => setConsent(e.target.checked)} />I have reviewed the monthly renewal terms and want to continue to provider checkout.</label></>}
       {openEntry && <p>You already have an open subscription or checkout. Manage it below before starting another.</p>}
     </div>
+    {membership && <section className={styles.card} aria-label="One-time membership">
+      <h2>Exclusive membership</h2>
+      <p>One payment of ₹{membership.amountPaise / 100} gives you 30 days of Plus benefits. Purchasing again while active adds another 30 days.</p>
+      {membershipActive && <p role="status">Plus membership active until {new Date(membership.accessUntil!).toLocaleString()}.</p>}
+      {membership.enabled && membership.emailVerified
+        ? <><button disabled={busy} onClick={() => void act(createMembershipOrder)}>{membership.pendingOrderId ? "Resume membership checkout" : membershipActive ? "Add 30 days of Plus" : "Get 30 days of Plus"}</button>
+          {membership.keyId?.startsWith("rzp_test_") && <p role="status">Test mode — use test payment details. No real charge.</p>}</>
+        : <p role="status">{membership.enabled ? "Verify your email before purchasing membership." : "One-time membership checkout is not currently available."}</p>}
+    </section>}
     {catalog && <section className={shell.grid} id="compare-plans" aria-label="Compare plans">{catalog.plans.map(plan => <article className={`${styles.card} ${styles.planCard}`} key={plan.plan}>
       <h2>{plan.displayName}</h2><strong>{`₹${plan.monthlyPriceInr}/month`}</strong>
       <ul><li>{plan.entitlements.finwizDescription ?? `${label(plan.entitlements.finwizTier)} Finwiz explanations`}</li><li>{label(plan.entitlements.analyticsTier)} analytics</li><li>{plan.entitlements.scenarioCredits} Scenario Lab credits{plan.plan !== "FREE" ? " per renewal" : ""}</li></ul>
