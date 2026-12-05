@@ -4,28 +4,13 @@ import { useEffect, useState } from "react";
 import { authenticated } from "../../campus/client";
 import styles from "../../campus/campus.module.css";
 
-interface Entry { id: string; plan: string; providerId: string | null; status: string; currentPeriodEnd: string | null; paidCount: number; benefitsEnabled: boolean; benefitStatus: string; accessUntil: string | null; cancellationStatus: string; cancelAt: string | null }
+interface Entry { archived?: boolean; checkoutUrl?: string | null; id: string; plan: string; providerId: string | null; status: string; currentPeriodEnd: string | null; paidCount: number; benefitsEnabled: boolean; benefitStatus: string; accessUntil: string | null; cancellationStatus: string; cancelAt: string | null }
 interface Overview {
   enabled: boolean;
   mode: string;
   keyId: string | null;
   entries: Entry[];
   plans?: Array<{ displayName: string; monthlyPriceInr: number }>;
-}
-interface CheckoutInstance { open(): void; on(event: string, callback: () => void): void }
-declare global { interface Window { Razorpay?: new (options: Record<string, unknown>) => CheckoutInstance } }
-let checkoutScript: Promise<void> | null = null;
-function loadCheckout() {
-  if (window.Razorpay) return Promise.resolve();
-  if (!checkoutScript) checkoutScript = new Promise<void>((resolve, reject) => {
-    const script = document.createElement("script");
-    const timer = window.setTimeout(() => { script.remove(); checkoutScript = null; reject(new Error("Checkout took too long to load. Try again.")); }, 15000);
-    script.src = "https://checkout.razorpay.com/v1/checkout.js";
-    script.onload = () => { clearTimeout(timer); resolve(); };
-    script.onerror = () => { clearTimeout(timer); script.remove(); checkoutScript = null; reject(new Error("Checkout could not load.")); };
-    document.head.appendChild(script);
-  });
-  return checkoutScript;
 }
 export default function BillingTestPage() {
   const [data, setData] = useState<Overview | null>(null);
@@ -37,37 +22,24 @@ export default function BillingTestPage() {
   async function act(action: () => Promise<void>) {
     setBusy(true); setError(""); setNotice("");
     try { await action(); } catch (cause) {
-      setData(null);
+      try { await load(); } catch { setData(null); }
       setError(cause instanceof Error ? cause.message : "Test billing request failed.");
     } finally { setBusy(false); }
   }
   useEffect(() => { void act(load); }, []);
-  async function open(item: Entry) {
-    if (!data?.keyId?.startsWith("rzp_test_") || !item.providerId) throw new Error("Test checkout is not ready. Refresh its status.");
-    await loadCheckout();
-    if (!window.Razorpay) throw new Error("Checkout is unavailable.");
-    const checkout = new window.Razorpay({
-      key: data.keyId, subscription_id: item.providerId, name: "StoxSim — TEST",
-      description: `${item.plan} test subscription — no real charge`,
-      handler: () => { setNotice("Checkout returned successfully. Refresh status to verify it with Razorpay."); },
-      modal: { ondismiss: () => { setNotice("Checkout closed. You can reopen it or refresh its status."); } }
-    });
-    checkout.on("payment.failed", () => setError("Test payment failed. Reopen checkout to try again."));
-    checkout.open();
-  }
   async function create(plan: string) {
     const storageKey = `stoxsim-test-checkout-${plan}`;
     const key = sessionStorage.getItem(storageKey) ?? crypto.randomUUID();
     sessionStorage.setItem(storageKey, key);
     const item = await authenticated<Entry>("billing/test/subscriptions", { plan, requestKey: key });
     await load();
-    if (["cancelled", "completed", "expired"].includes(item.status)) {
+    if (item.archived || ["cancelled", "completed", "expired"].includes(item.status)) {
       sessionStorage.removeItem(storageKey);
       setNotice("Previous attempt is closed. Select the plan again to start a new test.");
-    } else if (item.providerId) await open(item);
+    } else if (item.providerId) setNotice("Test prepared. Continue with the subscription below.");
     else setNotice("Creation is awaiting confirmation. Refresh the page after its webhook arrives.");
   }
-  const openEntry = data?.entries.some(item => !["cancelled", "completed", "expired"].includes(item.status));
+  const openEntry = data?.entries.some(item => !item.archived && !["cancelled", "completed", "expired"].includes(item.status));
   return <main id="main-content" tabIndex={-1} className={styles.shell} aria-busy={busy}>
     <nav className={styles.nav}><a href="/settings">Account settings</a><a href="/admin/analytics">Owner analytics</a></nav>
     <header className={styles.hero}><span>ADMINISTRATOR · TEST MODE</span><h1>Test subscriptions</h1>
@@ -78,16 +50,15 @@ export default function BillingTestPage() {
     <button disabled={busy} onClick={() => void act(load)}>Reload billing</button>
     {data && !data.enabled && <section className={styles.card}><h2>Test checkout is disabled</h2><p>Complete the test billing setup before starting a checkout.</p></section>}
     {data?.enabled && <>
-      <section className={styles.card}><h2>Start a test</h2>
+      {!openEntry && <section className={styles.card}><h2>Start a test</h2>
         {data.plans?.length ? <p>{data.plans.map(plan => `${plan.displayName} ₹${plan.monthlyPriceInr}/month`).join(" · ")}</p> : null}
         <p>Test subscriptions run for up to 12 billing cycles. No real money is charged.</p>
         <p>Subscription policy: purchases are non-refundable. Cancel renewal to keep benefits until the paid period ends. An unpaid checkout can be cancelled immediately.</p>
         <label className={styles.check}><input type="checkbox" checked={consent} onChange={e => setConsent(e.target.checked)} />I understand this is a simulated checkout and will use test payment details.</label>
         <div className={styles.actions}>{["PLUS", "PRO"].map(plan => <button key={plan} disabled={busy || !consent || openEntry} onClick={() => void act(() => create(plan))}>Test {plan === "PLUS" ? "Plus" : "Pro"}</button>)}</div>
-        {openEntry && <p>Finish or cancel the open test before starting another plan.</p>}
-      </section>
+      </section>}
       {data.entries.map(item => <section key={item.id} className={styles.card}>
-        <h2>{item.plan} · {item.status}</h2><p>Confirmed payments: {item.paidCount}</p>
+        <h2>{item.plan} · {item.status}{item.archived && " · set aside"}</h2><p>Confirmed payments: {item.paidCount}</p>
         <p>Test benefits: {item.accessUntil && Date.parse(item.accessUntil) <= Date.now() ? "EXPIRED" : item.benefitStatus ?? "OFF"}</p>
         {item.accessUntil && <p>Sandbox access until: {new Date(item.accessUntil).toLocaleString()}</p>}
         {item.benefitsEnabled && <p>Manage your test sandboxes in <a href="/settings#plan">Account settings</a>. Failed renewals allow three days of grace. Confirmed cancellation ends access at the paid-through date, without additional grace.</p>}
@@ -96,13 +67,23 @@ export default function BillingTestPage() {
         {item.currentPeriodEnd && <p>Current period ends: {new Date(item.currentPeriodEnd).toLocaleString()}</p>}
         <p className={styles.muted}>Test reference: {item.id}</p>
         <div className={styles.actions}>
-          {(item.benefitsEnabled || (item.status === "active" && item.paidCount > 0)) && <button disabled={busy} onClick={() => {
+          {!item.archived && (item.benefitsEnabled || (item.status === "active" && item.paidCount > 0)) && <button disabled={busy} onClick={() => {
             const enable = !item.benefitsEnabled;
             if (window.confirm(enable ? "Enable simulated plan benefits on your administrator account? This provisions separate test sandboxes." : "Disable test benefits? Sandboxes will lock and pending sandbox orders will be cancelled.")) void act(async () => {
               await authenticated(`billing/test/subscriptions/${item.id}/benefits`, { enabled: enable }); await load();
             });
           }}>{item.benefitsEnabled ? "Disable test benefits" : "Enable test benefits"}</button>}
-          {item.providerId && ["created", "authenticated"].includes(item.status) && <button disabled={busy || !consent} onClick={() => void act(() => open(item))}>Open test checkout</button>}
+          {!item.archived && item.status === "created" && (item.checkoutUrl ?
+            <div><a href={item.checkoutUrl} target="_blank" rel="noopener noreferrer">Continue on Razorpay (test)</a>
+              <p>Use simulated payment details in the new tab. Return here and refresh status to verify payment.</p></div>
+            : <p>Refresh status to retrieve the hosted payment link. If it remains unavailable, set this attempt aside and start again.</p>)}
+          {!item.archived && ["created", "CREATING"].includes(item.status) && item.paidCount === 0 && <button disabled={busy} onClick={() => {
+            if (window.confirm("Set this test aside in StoxSim and unlock plan selection? Its Razorpay test resource may remain open. Close any payment tab first. This attempt will be ineligible for benefits.")) void act(async () => {
+              await authenticated(`billing/test/subscriptions/${item.id}/archive`, null);
+              sessionStorage.removeItem(`stoxsim-test-checkout-${item.plan}`);
+              await load();
+            });
+          }}>Set aside and start again</button>}
           <button disabled={busy || !item.providerId} onClick={() => void act(async () => { await authenticated(`billing/test/subscriptions/${item.id}/refresh`, null); await load(); })}>Refresh status</button>
           {item.cancellationStatus !== "CONFIRMED" && !["cancelled", "completed", "expired"].includes(item.status) && <button disabled={busy || !item.providerId} onClick={() => {
             if (window.confirm("Cancel renewal? Paid benefits remain until the paid period ends. No refund is issued. Unpaid checkouts close immediately.")) void act(async () => {

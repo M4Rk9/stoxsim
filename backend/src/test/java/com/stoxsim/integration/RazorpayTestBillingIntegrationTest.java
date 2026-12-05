@@ -104,6 +104,18 @@ class RazorpayTestBillingIntegrationTest {
         db.update("UPDATE app_user SET platform_role='USER' WHERE id=?",admin);
         expectStatus(403,()->service.overview(admin));
     }
+    @Test void archivedReservationCannotGrantBenefitsOrBlockAnotherTestAfterLateConfirmation() {
+        when(provider.create(anyString(),any())).thenThrow(new ResponseStatusException(HttpStatus.BAD_GATEWAY,"Timeout"));
+        UUID key=UUID.randomUUID();
+        expectStatus(502,()->service.create(admin,"PLUS",key));
+        var pending=service.create(admin,"PLUS",key);
+        expectStatus(404,()->service.archive(other,pending.id()));
+        assertThat(service.archive(admin,pending.id()).archived()).isTrue();
+        expectStatus(502,()->service.create(admin,"PLUS",UUID.randomUUID()));
+        remote=resource(pending.id(),"active");
+        assertThat(service.reconcile(admin,pending.id(),"sub_fixture").archived()).isTrue();
+        expectStatus(409,()->service.benefits(admin,pending.id(),true));
+    }
     @Test void timeoutReservationCanOnlyBindTheMatchingProviderResource() {
         when(provider.create(anyString(),any())).thenThrow(new ResponseStatusException(HttpStatus.BAD_GATEWAY,"Timeout"));
         UUID key=UUID.randomUUID();

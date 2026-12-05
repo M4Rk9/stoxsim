@@ -56,7 +56,14 @@ public class RazorpayTestClient {
             var response=http.send(request,HttpResponse.BodyHandlers.ofInputStream());
             try(var stream=response.body()) {
                 byte[] bytes=stream.readNBytes(65537);
-                if(response.statusCode()<200 || response.statusCode()>=300 || bytes.length>65536) throw unavailable();
+                if(response.statusCode()<200 || response.statusCode()>=300) {
+                    String operation = path.startsWith("/plans/") ? "plan lookup"
+                        : path.endsWith("/cancel") ? "cancellation"
+                        : method.equals("GET") ? "subscription lookup" : "subscription creation";
+                    throw new ResponseStatusException(HttpStatus.BAD_GATEWAY,
+                        "Razorpay test "+operation+" returned HTTP "+response.statusCode()+". Check the resource in the same test account.");
+                }
+                if(bytes.length>65536) throw unavailable();
                 JsonNode result=json.readTree(bytes);
                 if(result==null || !result.isObject()) throw unavailable();
                 return result;
