@@ -1,4 +1,6 @@
 import PublicLinks from "./PublicLinks";
+import { PublicNavigation } from "./PublicDiscovery";
+import PublicFeatureVisual from "./PublicFeatureVisual";
 import Brand from "./Brand";
 import SocialLinks from "./SocialLinks";
 import Link from "next/link";
@@ -32,13 +34,7 @@ export default function MarketingPage({
     <div className={styles.shell}>
       <header className={styles.header}>
         <Brand />
-        <nav className={styles.nav} aria-label="Product">
-          <Link href="/academy">Academy</Link>
-          <Link href="/paper-trading">Paper trading</Link>
-          <Link href="/stock-market-simulator-india">India simulator</Link>
-          <Link href="/learn-stock-trading">Learn</Link>
-          <Link className={styles.primaryLink} href="/#get-started">Start free</Link>
-        </nav>
+        <PublicNavigation />
       </header>
 
       <main className={styles.main} id="main-content" tabIndex={-1}>
@@ -46,6 +42,7 @@ export default function MarketingPage({
           <p className={styles.eyebrow}>{eyebrow}</p>
           <h1>{title}</h1>
           <p>{introduction}</p>
+          <PublicFeatureVisual kind={eyebrow.includes("LEARN") ? "bars" : "candles"} />
         </section>
 
         <section className={styles.highlights} aria-label="Key benefits">
