@@ -1,4 +1,5 @@
 import Link from "next/link";
+import PublicLinks from "./PublicLinks";
 import Brand from "./Brand";
 import SocialLinks from "./SocialLinks";
 import type { ReactNode } from "react";
@@ -31,7 +32,8 @@ export default function LegalDocument({
         <div className={styles.content}>{children}</div>
       </article>
       <footer className={styles.footer}>
-        <nav aria-label="Legal documents">
+        <nav aria-label="Site information">
+            <PublicLinks />
           <Link href="/terms">Terms</Link>
           <Link href="/privacy">Privacy</Link>
           <Link href="/delete-account">Delete account</Link>

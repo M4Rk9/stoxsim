@@ -1,0 +1,362 @@
+[
+  {
+    "slug": "orders-and-spreads",
+    "topic": "Market fundamentals",
+    "title": "What price does a market order actually get?",
+    "summary": "Reconstruct a fill from the prices and quantities available on the other side of the market.",
+    "source": [
+      "Investor.gov · Online investing",
+      "https://www.investor.gov/introduction-investing/getting-started/investing-your-own/online-investing"
+    ],
+    "sections": [
+      {
+        "heading": "Reading a quote",
+        "text": "A last-traded price is a record of a completed exchange. To estimate the next purchase, look at sellers’ asking prices and the quantity offered at each. The best bid is the highest displayed buying price. The gap between that bid and the lowest ask is the spread. Both sides can change between your observation and submission."
+      },
+      {
+        "heading": "Walk through the queue",
+        "text": "Suppose the bid is ₹99 and sellers offer 20 shares at ₹100 and another 40 at ₹101. A market buy for 50, assuming those offers stay in place, takes 20 at ₹100 and 30 at ₹101. Total cost is ₹5,030, or ₹100.60 per share before charges. The larger order used two price levels even though the screen initially showed an ask of ₹100."
+      },
+      {
+        "heading": "Try setting a ceiling",
+        "text": "A buy limit of ₹100 protects the maximum purchase price. In this snapshot only 20 shares are available there. The balance may wait or expire according to the order instructions. In a practice journal, record the timestamp, size, limit and eventual fill separately. A delayed quote or a simulator with simplified matching cannot establish what a live order would have received."
+      }
+    ]
+  },
+  {
+    "slug": "regular-investing",
+    "topic": "Market fundamentals",
+    "title": "How a monthly SIP changes your average purchase price",
+    "summary": "Use units bought at three different prices to distinguish the cost of a unit from the average quoted price.",
+    "source": [
+      "Investor.gov · Dollar cost averaging",
+      "https://www.investor.gov/introduction-investing/investing-basics/glossary/dollar-cost-averaging"
+    ],
+    "sections": [
+      {
+        "heading": "Follow the units",
+        "text": "A systematic investment plan commits a fixed amount at regular intervals. For a fund that permits fractional units, divide each contribution by the applicable net asset value. Keep the units from each purchase in a running total. The amount invested can stay steady while the value of the accumulated holding changes every day."
+      },
+      {
+        "heading": "Three monthly purchases",
+        "text": "Invest a hypothetical ₹1,200 at unit prices of ₹20, ₹15 and ₹24. The three purchases add 60, 80 and 50 units. The ₹3,600 invested bought 190 units at an average cost of about ₹18.95. The arithmetic mean of the three prices is ₹19.67. More units were bought during the cheaper month, which explains the difference."
+      },
+      {
+        "heading": "What if the next price is lower?",
+        "text": "At ₹17 the holding is worth ₹3,230, a ₹370 shortfall before fees or taxes. Regular contributions do not protect principal. When using a SIP projection, write down the assumed annual rate and whether each payment enters at the start or end of the month. A smooth projection cannot reproduce the order in which actual fund prices arrive."
+      }
+    ]
+  },
+  {
+    "slug": "portfolio-overlap",
+    "topic": "Market fundamentals",
+    "title": "When three holdings share one risk",
+    "summary": "Look through an imaginary fund to measure the exposure hidden behind a portfolio’s list of names.",
+    "source": [
+      "Investor.gov · Asset allocation and diversification",
+      "https://www.investor.gov/additional-resources/general-resources/publications-research/info-sheets/beginners-guide-asset"
+    ],
+    "sections": [
+      {
+        "heading": "Start with weights",
+        "text": "A portfolio statement lists securities separately, but several positions may depend on the same business or economic conditions. For a fund, multiply its portfolio weight by the share of that fund held in the underlying business. Add any direct position to that result. Use holdings from the same date because both market prices and fund composition change."
+      },
+      {
+        "heading": "Look through a fund",
+        "text": "Imagine ₹50,000 in a bank share, ₹30,000 in a fund with 20% in that same bank, and ₹20,000 in cash. The fund adds ₹6,000 of indirect exposure. The bank therefore accounts for 56% of the whole account. If it falls 10% and every other holding stays flat, the approximate portfolio loss is ₹5,600."
+      },
+      {
+        "heading": "Test the assumption",
+        "text": "Repeat the calculation assuming other banks also fall. A look-through weight measures exposure to one company. A sector shock can affect several companies at once, and correlations may change under stress. Keep cash in the denominator when measuring total-account exposure. Excluding it answers a different question about the invested portion alone."
+      }
+    ]
+  },
+  {
+    "slug": "reading-a-candle",
+    "topic": "Technical analysis",
+    "title": "What a candlestick leaves out",
+    "summary": "Construct two possible trading sessions that have exactly the same candle.",
+    "source": [
+      "Fidelity · Identifying chart patterns",
+      "https://www.fidelity.com/bin-public/060_www_fidelity_com/documents/learning-center/Idenitfying-Chart-Patterns.pdf"
+    ],
+    "sections": [
+      {
+        "heading": "Four observations",
+        "text": "A candle summarises an interval using the first price, highest price, lowest price and final price. The body spans open to close. Wicks extend to the extremes. Check the interval, chart legend and whether the last bar is complete before describing it. Colours are a display convention and can vary between platforms."
+      },
+      {
+        "heading": "Reconstruct two paths",
+        "text": "A share opens at ₹100, touches ₹108 and ₹94, and closes at ₹104. The range is ₹14 and the body is ₹4. It could have travelled 100 → 108 → 94 → 104 or 100 → 94 → 108 → 104. Both produce the same candle. For an already-open long position with a stop at ₹96 and a target at ₹106, the sequence matters."
+      },
+      {
+        "heading": "Audit a simulated outcome",
+        "text": "If a backtest reports a winning exit whenever both levels fall inside the bar, it has silently chosen a favourable path. Mark such bars ambiguous or examine finer timestamped data. Even smaller bars can leave the sequence uncertain. Record which price observations support an exit and which details the simulator has had to assume."
+      }
+    ]
+  },
+  {
+    "slug": "moving-average-window",
+    "topic": "Technical analysis",
+    "title": "Why a moving average rises on a flat day",
+    "summary": "Work out which closing price leaves the window before interpreting the slope of a trend line.",
+    "source": [
+      "Fidelity · Understanding indicators",
+      "https://www.fidelity.com/bin-public/060_www_fidelity_com/documents/learning-center/Understanding-Indicators-TA.pdf"
+    ],
+    "sections": [
+      {
+        "heading": "Build the window",
+        "text": "A simple moving average gives equal weight to a fixed number of observations. To update it, remove the oldest close and add the newest. The change in the average is the incoming price minus the departing price, divided by the window length. The previous day’s close alone does not determine the direction."
+      },
+      {
+        "heading": "Replace one observation",
+        "text": "Take five closes of ₹90, ₹100, ₹100, ₹100 and ₹110. Their average is ₹100. If the next close is again ₹110, the updated average is ₹104 because ₹90 dropped out. If the following close is ₹96, the average slips to ₹103.20 as a ₹100 observation leaves. Neither move in the line describes a trade at that average price."
+      },
+      {
+        "heading": "Check a crossover",
+        "text": "Annotate which historical price rolls out on the day a short average crosses a longer one. Repeat with an adjacent window length and compare the dates. Changing the window changes the delay and sensitivity. Use comparable closes adjusted consistently for splits, and wait for a completed period when evaluating a rule defined on closing prices."
+      }
+    ]
+  },
+  {
+    "slug": "cash-versus-profit",
+    "topic": "Fundamental analysis",
+    "title": "How a profitable sale can consume cash",
+    "summary": "Follow one credit sale through earnings, receivables and the operating cash flow reconciliation.",
+    "source": [
+      "SEC · Beginners’ guide to financial statements",
+      "https://www.sec.gov/reportspubs/investor-publications/investorpubsbegfinstmtguidehtm.html"
+    ],
+    "sections": [
+      {
+        "heading": "Start with payment terms",
+        "text": "Revenue and cash receipts may land in different periods. A business selling on credit records an amount owed by its customer. An expanding receivables balance can reflect growth, slower collection, or both. Read the payment terms and compare several periods before drawing a conclusion about the business."
+      },
+      {
+        "heading": "Follow a single invoice",
+        "text": "A workshop pays ₹60,000 in cash for materials, makes a product and sells it for ₹90,000 on credit. Assume delivery completes the sale and there are no other costs or taxes. Gross profit is ₹30,000. Cash has fallen ₹60,000. Starting from profit, subtract the ₹90,000 increase in receivables to reconcile the cash movement. When the invoice is fully collected next quarter, cash rises without a second sale."
+      },
+      {
+        "heading": "Investigate collection",
+        "text": "Compare receivables growth with revenue growth, then read the notes for overdue balances and credit-loss allowances. Seasonal businesses can have large swings around year-end. A rising balance by itself cannot distinguish a normal billing cycle from customers struggling to pay. In a research note, identify the next disclosure that would help separate those explanations."
+      }
+    ]
+  },
+  {
+    "slug": "earnings-per-share",
+    "topic": "Fundamental analysis",
+    "title": "Why higher profit can mean lower earnings per share",
+    "summary": "Separate growth in the business from growth in each shareholder’s claim on its earnings.",
+    "source": [
+      "SEC · Beginners’ guide to financial statements",
+      "https://www.sec.gov/reportspubs/investor-publications/investorpubsbegfinstmtguidehtm.html"
+    ],
+    "sections": [
+      {
+        "heading": "Choose matching numbers",
+        "text": "Basic earnings per share divides earnings attributable to ordinary shareholders by weighted-average ordinary shares outstanding. A share issue partway through the year affects the denominator only for the relevant fraction of that period. Use the reported weighted average when comparing companies. Period-end shares alone can misstate the claim represented by one share."
+      },
+      {
+        "heading": "Compare two years",
+        "text": "Suppose attributable earnings rise from ₹10 lakh to ₹12 lakh. Weighted-average shares rise from one lakh to 1.5 lakh. Earnings grow 20%, but EPS moves from ₹10 to ₹8. At an unchanged share price of ₹120 the trailing price-to-earnings multiple rises from 12 to 15. Nothing in this arithmetic establishes whether the new capital was put to good use."
+      },
+      {
+        "heading": "Read the dilution note",
+        "text": "Check whether the proceeds funded assets that have yet to earn revenue, or merely covered recurring losses. Compare basic and diluted EPS, and keep the period and share class consistent. When profits are close to zero a small earnings change can move the multiple dramatically. A valuation argument then needs more than the ratio."
+      }
+    ]
+  },
+  {
+    "slug": "position-budget",
+    "topic": "Risk management",
+    "title": "Size a position from the loss the account can absorb",
+    "summary": "Calculate both the stop-based share count and the cash available to fund it.",
+    "source": [
+      "CME Group · Proper position size",
+      "https://www.cmegroup.com/education/courses/trade-and-risk-management/proper-position-size"
+    ],
+    "sections": [
+      {
+        "heading": "Write the loss in rupees",
+        "text": "In a paper account, define a risk budget for the exercise, then choose the price at which the premise would fail. A wider distance between entry and planned exit consumes more of that budget per share. Size the order only after setting that distance. Moving the stop closer just to fit a larger order changes the premise."
+      },
+      {
+        "heading": "Two limits on one order",
+        "text": "A ₹1,00,000 account with an illustrative 0.5% budget allows ₹500 of planned loss. Entry at ₹250 and a stop at ₹240 imply ₹10 per share, so 50 shares use the budget and cost ₹12,500. If only ₹8,000 of cash is free, the funding limit is 32 shares. Planned price risk falls to ₹320. Round down to whole shares for this cash-equity exercise."
+      },
+      {
+        "heading": "Stress the exit",
+        "text": "If the market opens at ₹230 and the entire position exits there, 32 shares lose ₹640 before costs. A stop instruction cannot guarantee its execution price. Record both the planned loss and the cash loss under a gap scenario. Several positions exposed to the same event can experience those gaps together."
+      }
+    ]
+  },
+  {
+    "slug": "expectancy-after-costs",
+    "topic": "Risk management",
+    "title": "How a profitable payoff ratio disappears after costs",
+    "summary": "Convert a sample of paper trades into average net earnings per trade.",
+    "source": [
+      "CME Group · Proper position size",
+      "https://www.cmegroup.com/education/courses/trade-and-risk-management/proper-position-size"
+    ],
+    "sections": [
+      {
+        "heading": "Give every result the same unit",
+        "text": "Define one R as the initial rupee risk of a trade. A ₹1,000 profit on ₹500 of initial risk earns 2R. Keeping the denominator fixed after entry prevents a revised stop from changing the score retroactively. Target distance is only a plan. Measure the outcomes actually recorded when estimating average wins and losses."
+      },
+      {
+        "heading": "Add ten outcomes",
+        "text": "Consider four wins of 2R and six losses of 1R. Gross result is 8R minus 6R, or 2R over ten trades. If each complete trade incurs 0.23R of costs, subtract 2.3R from the total. Net expectancy in this sample is −0.03R per trade. Counting just the four winners or quoting a 1-to-2 risk-to-reward ratio would hide the loss."
+      },
+      {
+        "heading": "Test how fragile the estimate is",
+        "text": "Replace one 2R win with a 1R loss. Before costs the sample mean falls by 0.3R per trade. Keep a second sample from a later period, include losing trades and record fees on both legs. A small positive sample average is a description of those observations and carries substantial uncertainty about future outcomes."
+      }
+    ]
+  },
+  {
+    "slug": "drawdown-recovery",
+    "topic": "Risk management",
+    "title": "The percentage gain needed to recover a drawdown",
+    "summary": "Track wealth from its high-water mark and calculate the recovery hurdle on the smaller balance.",
+    "source": [
+      "Investor.gov · Asset allocation and diversification",
+      "https://www.investor.gov/additional-resources/general-resources/publications-research/info-sheets/beginners-guide-asset"
+    ],
+    "sections": [
+      {
+        "heading": "Keep a running peak",
+        "text": "Drawdown measures the fall from a previous peak. Update the peak whenever account value reaches a new high. Divide the distance below that peak by the peak itself. To measure strategy performance, account separately for deposits and withdrawals. Otherwise a withdrawal can look like a loss and a deposit can appear to repair one."
+      },
+      {
+        "heading": "Change the denominator",
+        "text": "A virtual portfolio falls from ₹80,000 to ₹60,000. The ₹20,000 decline is 25% of the peak. Recovering that same ₹20,000 now takes a gain of one third on ₹60,000. A 25% rebound only reaches ₹75,000. In general, a fractional drawdown d requires a recovery of d divided by (1 − d), provided some capital remains."
+      },
+      {
+        "heading": "Compare paths",
+        "text": "Two strategies may finish the year at ₹80,000 while only one spent months at ₹60,000. Record the largest peak-to-trough decline and the time spent below the previous peak alongside endpoint returns. Monthly snapshots can miss a deeper mid-month trough. Always state the observation frequency and how you handled external cash flows."
+      }
+    ]
+  },
+  {
+    "slug": "futures-settlement",
+    "topic": "Derivatives",
+    "title": "Follow the cash in a futures position",
+    "summary": "Trace two daily settlements to see why an eventual gain may still require additional cash.",
+    "source": [
+      "CME Group · Mark-to-market",
+      "https://www.cmegroup.com/education/courses/introduction-to-futures/mark-to-market"
+    ],
+    "sections": [
+      {
+        "heading": "Read the multiplier",
+        "text": "A futures price is quoted per unit or point. The contract specification determines how much money a one-point move represents. Margin secures performance and daily settlement transfers gains or losses. Comparing the price move with the margin deposit without the multiplier can substantially understate the exposure."
+      },
+      {
+        "heading": "Keep a settlement ledger",
+        "text": "Imagine one long contract entered at 200 with a multiplier of ₹50 per point. Settlement at 194 debits ₹300. Next day a settlement at 202 credits ₹400 relative to 194. The cumulative change is a ₹100 gain before costs. An account that cannot meet its obligations after the first debit may lose the position before the rebound."
+      },
+      {
+        "heading": "Separate exposure from collateral",
+        "text": "At entry the illustrative notional amount was 200 × ₹50, or ₹10,000. The amount initially posted depends on the contract and applicable margin rules. Check settlement terms, expiry and available cash before running a scenario. A two-day endpoint return alone does not show whether the position could have survived the first day."
+      }
+    ]
+  },
+  {
+    "slug": "call-option-expiry",
+    "topic": "Derivatives",
+    "title": "A call option can finish in the money and lose money",
+    "summary": "Build a buyer’s expiry payoff from the strike, premium and contract multiplier.",
+    "source": [
+      "Options Industry Council · Options pricing",
+      "https://www.optionseducation.org/optionsoverview/options-pricing"
+    ],
+    "sections": [
+      {
+        "heading": "Price the right separately",
+        "text": "A call gives its holder the right to buy the underlying at the strike under the contract terms. Before expiry the premium can include time value. At expiry the intrinsic value per unit is the larger of zero and the underlying price minus the strike. The buyer has already paid the premium, which matters when calculating profit."
+      },
+      {
+        "heading": "Three expiry prices",
+        "text": "Take a hypothetical ₹100 strike, ₹6 premium and 50 units. At an expiry price of ₹98 the option has no intrinsic value and the buyer loses ₹300. At ₹103 it has ₹150 of intrinsic value, but the buyer still loses ₹150 after the premium. At ₹112 the intrinsic value is ₹600 and net profit is ₹300 before fees. ₹106 is the expiry break-even price."
+      },
+      {
+        "heading": "Before the contract expires",
+        "text": "The same underlying price on an earlier day can correspond to a different option price because time remains and expected volatility can change. Do not use the expiry payoff table to infer the current resale value. Check whether settlement is physical or cash and what exercise would require. The example covers the bought call alone and excludes any resulting stock position."
+      }
+    ]
+  },
+  {
+    "slug": "compound-growth",
+    "topic": "Market fundamentals",
+    "title": "Which annual return connects the two balances?",
+    "summary": "Calculate the constant rate that reproduces an investment’s endpoint, then check when cash flows invalidate it.",
+    "source": [
+      "Investor.gov · Compound interest calculator",
+      "https://www.investor.gov/financial-tools-calculators/calculators/compound-interest-calculator"
+    ],
+    "sections": [
+      {
+        "heading": "Reverse the growth calculation",
+        "text": "For one starting investment with no external cash flows, divide ending value by beginning value. Take the root corresponding to the number of years, then subtract one. This compound annual growth rate summarises a path using its endpoints. It deliberately leaves out the volatility along the way."
+      },
+      {
+        "heading": "Check by rebuilding the balance",
+        "text": "₹40,000 becomes ₹48,400 in two years. The ratio is 1.21, whose square root is 1.10, so CAGR is 10%. Multiplying ₹40,000 by 1.10 twice reproduces ₹48,400. The actual portfolio could have fallen to ₹32,000 after year one before recovering. The constant rate tells you nothing about that intermediate loss."
+      },
+      {
+        "heading": "Audit the money added",
+        "text": "Suppose ₹8,400 of the ending balance was a contribution made on the final day. With no gains at all, the account would still show ₹48,400. Record external transfers with dates before calculating a return. Use a cash-flow-aware method for an investor making regular contributions. A SIP projection instead asks how repeated payments might grow under an assumed rate."
+      }
+    ]
+  },
+  {
+    "slug": "black-monday",
+    "topic": "Market history",
+    "title": "Black Monday and the arithmetic of a one-day shock",
+    "summary": "Use the October 1987 crash to distinguish an index move from an investor’s executable exit price.",
+    "source": [
+      "Federal Reserve History · Stock market crash of 1987",
+      "https://www.federalreservehistory.org/essays/stock-market-crash-of-1987"
+    ],
+    "sections": [
+      {
+        "heading": "What happened on 19 October",
+        "text": "The Dow Jones Industrial Average lost 22.6% in one trading session in October 1987. Federal Reserve History describes strains across connected markets and the difficulty of handling heavy order flows. An index summarises component prices. It does not promise that every holder of a particular stock could sell at the index’s percentage change."
+      },
+      {
+        "heading": "Translate the headline",
+        "text": "As a scale exercise, apply a 22.6% shock to a hypothetical ₹1,00,000 index-like holding, ignoring currency changes and costs. It ends at ₹77,400. Returning to the starting value requires ₹22,600 divided by ₹77,400, about 29.2%. This is an illustration of the denominator changing, not a reconstruction of an Indian investor’s realised return."
+      },
+      {
+        "heading": "Build a better replay",
+        "text": "Write down what a participant could have known before the open, during the session and only after the close. A strategy tested using the closing loss as its morning signal uses future information. Try several execution prices around your assumed exit. That sensitivity tells you how much of the simulated result depends on liquidity during stress."
+      }
+    ]
+  },
+  {
+    "slug": "credit-crisis",
+    "topic": "Market history",
+    "title": "The 2007–09 crisis through a lender’s balance sheet",
+    "summary": "See how a modest decline in asset values can consume a large fraction of a leveraged lender’s equity.",
+    "source": [
+      "Federal Reserve History · The Great Recession and its aftermath",
+      "https://www.federalreservehistory.org/essays/great-recession-and-its-aftermath"
+    ],
+    "sections": [
+      {
+        "heading": "From mortgages to funding pressure",
+        "text": "Losses on mortgage-related assets put financial institutions under strain in 2007. The US recession ran from December 2007 to June 2009. As Federal Reserve History recounts, financial distress and weakening economic activity reinforced each other. To understand one part of that process, start with the fact that the owners’ equity is what remains after liabilities are deducted from assets."
+      },
+      {
+        "heading": "Mark down a fictional lender",
+        "text": "Assume ₹100 crore of assets funded by ₹95 crore of liabilities and ₹5 crore of equity. If assets are marked down by ₹3 crore while liabilities stay fixed, equity falls to ₹2 crore. A 3% asset decline removes 60% of the equity cushion. The figures describe a teaching balance sheet, not the accounts of a failed institution."
+      },
+      {
+        "heading": "Separate cash from solvency",
+        "text": "This lender can still have positive equity while struggling to meet debts due tomorrow. Selling assets quickly at a discount may turn a funding shortage into further equity losses. Conversely, an injection of short-term cash does not by itself repair losses already greater than equity. In a case study, list the maturity of liabilities alongside asset values before proposing which problem a policy response addressed."
+      }
+    ]
+  }
+]

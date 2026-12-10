@@ -36,7 +36,7 @@ export default function LearnStockTradingPage() {
         { title: "Form a reason", body: "Study the information available in StoxSim and record what would make your idea right or wrong." },
         { title: "Review", body: "Use a simulated position to test the idea, then examine the result and improve the process." },
       ]}
-      note={<>StoxSim provides general educational tools, not personalised investment recommendations. Always use independent research and qualified advice before making real financial decisions.</>}
+      note={<><p>Record an entry at ₹250, a planned stop at ₹240 and a target at ₹270. If the trade exits at ₹255, it earned half its planned per-share risk before costs. Compare this outcome with your original plan in the <a href="/academy/expectancy-after-costs">lesson on expectancy</a>.</p><p>StoxSim provides general educational tools, not personalised investment recommendations. Always use independent research and qualified advice before making real financial decisions.</p></>}
     />
   );
 }

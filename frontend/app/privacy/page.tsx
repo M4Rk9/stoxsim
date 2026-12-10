@@ -13,7 +13,7 @@ export default function PrivacyPage() {
     <LegalDocument
       title="Privacy Notice"
       summary="This notice explains what personal data StoxSim handles, why it is needed, and the choices available to you."
-      effectiveDate="3 December 2026"
+      effectiveDate="10 December 2026"
     >
       <section>
         <h2>1. Who is responsible</h2>
@@ -64,6 +64,7 @@ export default function PrivacyPage() {
       </section>
       <section>
         <h2>4. Sharing and service providers</h2>
+        <p>The website publishes an AdSense seller record and account verification tag. Neither loads an advertisement or sets an advertising cookie. The public calculators process inputs in your browser. For browser storage details see the <a href="/cookies">Cookie Notice</a>.</p>
         <p>
           We use infrastructure, email-delivery, database, cache, logging and market-data providers
           to operate StoxSim. They receive only the information reasonably needed for their role.

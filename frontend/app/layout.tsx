@@ -17,6 +17,7 @@ import "./redesign.css";
 
 export const metadata: Metadata = {
   metadataBase: SITE_URL,
+  other: { "google-adsense-account": "ca-pub-7913919988713912" },
   title: {
     default: DEFAULT_TITLE,
     template: "%s | StoxSim",
