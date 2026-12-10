@@ -544,3 +544,5 @@ footer { margin: 28px 0 22px; padding-top: 18px; border-top: 1px solid var(--lin
 .derivativesDiscovery .primaryLink { color:var(--panel); background:var(--green-dark); padding:12px 18px; border-radius:10px; text-decoration:none; font-weight:700; }
 .derivativesDiscovery .primaryLink span { font-size:.8rem; font-weight:400; }
 .derivativesDiscovery a:focus-visible { outline:3px solid var(--green); outline-offset:3px; }
+
+@media(max-width:620px){.welcomeNav{height:auto;min-height:84px;flex-wrap:wrap;gap:10px;padding-block:12px}.welcomeGrid{min-height:0}}

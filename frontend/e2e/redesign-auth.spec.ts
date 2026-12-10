@@ -3,7 +3,7 @@ for (const width of [320, 768, 1280]) test(`approved authentication positioning 
   await page.setViewportSize({ width, height: 900 });
   await page.goto("/");
   await expect(page.getByRole("heading", { name: "Paper Trade Like Never Before.", exact: true })).toBeVisible();
-  await expect(page.getByText("Research smarter, Practice Better.", { exact: true })).toBeVisible();
+  await expect(page.getByText("Research smarter. Practice better.", { exact: true })).toBeVisible();
   await page.evaluate(() => document.fonts.ready);
   const fonts = await page.evaluate(() => ({
     body: getComputedStyle(document.body).fontFamily,
