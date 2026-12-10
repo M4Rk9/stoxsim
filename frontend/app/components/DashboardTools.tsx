@@ -122,7 +122,7 @@ export default function DashboardTools() {
   }, [session?.user.id]);
 
   useEffect(() => {
-    if (pathname !== "/") {
+    if (pathname !== "/" || !session?.user.id) {
       setSelectedStock(null);
       return;
     }
@@ -141,7 +141,7 @@ export default function DashboardTools() {
     scanSelectedStock();
     const timer = window.setInterval(scanSelectedStock, 500);
     return () => window.clearInterval(timer);
-  }, [pathname]);
+  }, [pathname, session?.user.id]);
 
   useEffect(() => {
     setMenuOpen(false);

@@ -86,6 +86,7 @@ export default function ScenarioLab({ accountId }: { accountId: string }) {
           {result.positions.length === 0 && <p className={styles.cashOnly}>Your portfolio holds cash only. Add holdings to explore price changes.</p>}
           <details><summary>Step-by-step results</summary><div className={styles.tableWrap}><table><thead><tr><th>Step</th><th>Price move</th><th>Portfolio value</th></tr></thead><tbody>{steps.map(s => <tr key={s.step}><td>{s.step}</td><td>{s.shockPercent}%</td><td>{currency}{number(s.equity)}</td></tr>)}</tbody></table></div></details>
           {result.positions.length > 0 && <details><summary>Impact on each holding</summary><div className={styles.tableWrap}><table><thead><tr><th>Holding</th><th>Starting value</th><th>Ending value</th><th>Change</th></tr></thead><tbody>{result.positions.map(p => <tr key={`${p.exchange}:${p.symbol}`}><td>{p.exchange}:{p.symbol}</td><td>{number(p.startingValue)}</td><td>{number(p.endingValue)}</td><td>{number(p.change)}</td></tr>)}</tbody></table></div></details>}
+          <p>Compare this hypothetical result with your original thesis. <a href="/journal">Record a scenario reflection</a> · <a href="/academy/drawdown-recovery">Learn about drawdown recovery</a></p>
           <details><summary>How this is calculated</summary><ul>{result.assumptions.map(a => <li key={a}>{a}</li>)}</ul></details>
         </>}
       </div>

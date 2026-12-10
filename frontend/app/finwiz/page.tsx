@@ -1,4 +1,5 @@
 "use client";
+import { researchPrompts } from "../lib/research-insights";
 import Brand from "../components/Brand";
 
 
@@ -108,7 +109,9 @@ export default function FinwizPage() {
 
     const searchParams = new URLSearchParams(window.location.search);
     const requestedTopic = topics.find(item => item.id === searchParams.get("topic"));
+    const requestedPrompt = researchPrompts.find(item => item.id === searchParams.get("prompt"));
     if (requestedTopic) { setTopic(requestedTopic.id); setQuestion(requestedTopic.prompt); }
+    if (requestedPrompt) { setTopic("LEARN"); setQuestion(requestedPrompt.question); }
     const requestedRegion = searchParams.get("marketRegion");
     const requestedExchange = searchParams.get("exchange");
     const requestedSymbol = searchParams.get("symbol");
@@ -291,7 +294,7 @@ export default function FinwizPage() {
     </header>
 
     <section className={styles.conversation} id="finwiz-response" aria-live="polite">
-      {!current && !submittedQuestion && <div className={styles.welcome}><div className={styles.welcomeMark} aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 2 15 9 22 12 15 15 12 22 9 15 2 12 9 9Z" fill="currentColor"/></svg></div><span>YOUR LEARNING COMPANION</span><h2>What would you like to understand?</h2><p>Explore markets, make sense of a company, or learn from your paper trades.</p><div className={styles.starters} aria-label="Suggested starting questions">{["Explain a company’s financial statements","Help me understand portfolio risk","Review a virtual trading decision"].map(prompt => <button key={prompt} type="button" disabled={loading} onClick={() => {setQuestion(prompt); document.getElementById("finwiz-question")?.focus();}}>{prompt}</button>)}</div><a href="/learn#learning-map">Find a topic in your learning map →</a></div>}
+      {!current && !submittedQuestion && <div className={styles.welcome}><div className={styles.welcomeMark} aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 2 15 9 22 12 15 15 12 22 9 15 2 12 9 9Z" fill="currentColor"/></svg></div><span>YOUR LEARNING COMPANION</span><h2>What would you like to understand?</h2><p>Explore markets, make sense of a company, or learn from your paper trades.</p><div className={styles.starters} aria-label="Suggested starting questions">{["Explain a company’s financial statements","Help me understand portfolio risk","Review a virtual trading decision"].map(prompt => <button key={prompt} type="button" disabled={loading} onClick={() => {setQuestion(prompt); document.getElementById("finwiz-question")?.focus();}}>{prompt}</button>)}</div><a href="/learn#learning-map">Find a topic in your learning map →</a><div className={styles.starters} aria-label="Research workflows">{researchPrompts.map(p=><button key={p.id} type="button" disabled={loading} onClick={()=>{setTopic("LEARN");setQuestion(p.question);document.getElementById("finwiz-question")?.focus();}}>{p.label}</button>)}</div><a href="/academy">Read a source-linked lesson</a></div>}
       {current?.turns.map((turn, index) => <article key={index}>
         <div className={styles.userMessage}><div>{turn.question}</div></div>
         <div className={styles.assistantMessage}><div className={styles.assistantMark}>F</div><div className={styles.assistantBody}>

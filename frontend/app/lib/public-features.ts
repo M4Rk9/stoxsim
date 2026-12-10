@@ -34,10 +34,10 @@ export const publicFeatures: PublicFeature[] = [
     "slug": "stoxie",
     "name": "Stoxie",
     "title": "Stock market news and research context",
-    "description": "Follow the evidence behind company headlines. StoxSim currently provides source-linked company news where the provider returns it; broader Stoxie briefings and AI explanations are planned enhancements.",
+    "description": "Follow the evidence behind company headlines. Stoxie brings source-linked company news into a dedicated workspace with watchlist selection and headline filters. Coverage depends on the provider.",
     "example": "If a company announces revenue growth of 12%, check whether profit, cash flow and prior expectations support the headline. A positive headline alone does not establish a sound trade.",
     "limitation": "News coverage is limited and availability varies. Read original sources; no live news feed or AI summary is promised on this page.",
-    "workspace": "/#stock-search",
+    "workspace": "/stoxie",
     "visual": "news",
     "steps": [
       "Find a company in the research workspace.",
@@ -123,6 +123,7 @@ export const publicFeatures: PublicFeature[] = [
 ];
 export const featureHref = (slug:string) => "/features/" + slug;
 export const publicDestinations = [
+ {name:"Market discovery",href:"/market-discovery",description:"Explore market benchmarks and source-labelled snapshots when signed in.",visual:"candles"},
  {name:"Paper trading",href:"/paper-trading",description:"Practise simulated orders with virtual money.",visual:"candles"},
  {name:"Indian markets",href:"/stock-market-simulator-india",description:"Explore NSE and supported BSE instruments in INR.",visual:"candles"},
  ...publicFeatures.map(f=>({name:f.name,href:featureHref(f.slug),description:f.description,visual:f.visual})),
