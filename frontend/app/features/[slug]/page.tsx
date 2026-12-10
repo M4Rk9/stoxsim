@@ -1,0 +1,12 @@
+import { notFound } from "next/navigation";
+import { headers } from "next/headers";
+import { publicFeatures, featureHref } from "../../lib/public-features";
+import { createPublicMetadata, SITE_URL } from "../../seo";
+import PublicResource from "../../components/PublicResource";
+import PublicFeatureVisual from "../../components/PublicFeatureVisual";
+import styles from "../../components/PublicDiscovery.module.css";
+type Props = {params:Promise<{slug:string}>};
+async function feature(props:Props){const {slug}=await props.params;return publicFeatures.find(f=>f.slug===slug) ?? notFound();}
+export function generateStaticParams(){return publicFeatures.map(f=>({slug:f.slug}));}
+export async function generateMetadata(props:Props){const f=await feature(props);return createPublicMetadata(f.title,f.description,featureHref(f.slug));}
+export default async function FeaturePage(props:Props){const f=await feature(props);const schema={"@context":"https://schema.org","@type":"BreadcrumbList",itemListElement:[{"@type":"ListItem",position:1,name:"Home",item:SITE_URL.href},{"@type":"ListItem",position:2,name:f.name,item:new URL(featureHref(f.slug),SITE_URL).href}]};return <PublicResource title={f.title} summary={f.description}><script nonce={(await headers()).get("x-nonce")??undefined} type="application/ld+json" dangerouslySetInnerHTML={{__html:JSON.stringify(schema).replace(/</g,"\\u003c")}}/><nav className={styles.breadcrumb} aria-label="Breadcrumb"><a href="/">Home</a><span aria-hidden="true">/</span><span aria-current="page">{f.name}</span></nav><div className={styles.detail}><PublicFeatureVisual kind={f.visual}/><h2>How to use {f.name}</h2><ol>{f.steps.map(step=><li key={step}>{step}</li>)}</ol><h2>Worked example</h2><p>{f.example}</p><h2>What should I know before using it?</h2><p>{f.limitation}</p><h2>Is registration required?</h2><p>This guide is free to read. Personal research and practice workspaces require an account. Some tools have plan limits or depend on data availability.</p><a className={styles.cta} href={f.workspace}>{f.slug==="stoxie"||f.slug==="stock-research"?"Explore stock research":f.slug==="us-markets"?"Start free":"Explore the workspace"}</a><p><a href="/#get-started">Create a free account</a> · <a href="/academy">Learn with Academy</a> · <a href="/calculators">Try a calculator</a></p><h2>Continue exploring</h2><nav className={styles.related} aria-label="Related features">{publicFeatures.filter(x=>x.slug!==f.slug).map(x=><a key={x.slug} href={featureHref(x.slug)}>{x.name}</a>)}</nav></div></PublicResource>}

@@ -2,9 +2,9 @@ import type { Metadata } from "next";
 
 export const SITE_URL = new URL("https://stoxsim.com");
 export const SITE_NAME = "StoxSim";
-export const DEFAULT_TITLE = "StoxSim — Research Markets, Practise and Learn";
+export const DEFAULT_TITLE = "StoxSim — Free AI-Assisted Research & Paper Trading Simulator";
 export const DEFAULT_DESCRIPTION =
-  "Research Indian and US markets with AI-assisted learning. Form a strategy, practise with virtual money, and review your decisions in StoxSim.";
+  "Explore Indian and US stocks, AI-assisted research, paper trading, Scenario Lab, financial calculators and free market education on StoxSim.";
 
 export const SEARCH_KEYWORDS = [
   "StoxSim",
@@ -26,6 +26,7 @@ export function createPublicMetadata(
   return {
     title,
     description,
+    robots: { index: true, follow: true },
     alternates: { canonical: path },
     openGraph: {
       type: "website",
@@ -44,6 +45,7 @@ export function createPublicMetadata(
 }
 
 export const PRIVATE_PAGE_METADATA: Metadata = {
+  alternates: { canonical: null },
   robots: {
     index: false,
     follow: false,

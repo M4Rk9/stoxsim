@@ -162,3 +162,5 @@
 .calculator input { min-width: 0; color: var(--ink); background: var(--panel); border: 1px solid var(--muted); }
 .calculator button { background: var(--green); color: var(--on-accent); border: 0; cursor: pointer; }
 .calculator output { font-weight: 700; }
+
+@media(max-width:620px){.header{flex-wrap:wrap;gap:12px;padding-block:12px}.document{overflow-wrap:anywhere}}

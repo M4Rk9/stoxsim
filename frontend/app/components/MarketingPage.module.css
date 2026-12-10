@@ -101,3 +101,5 @@
 .cta { background: var(--panel); color: var(--ink); border: 1px solid var(--line); }
 .cta p { color: var(--muted); }
 .hero h1 { font-size: clamp(2.5rem,5.5vw,4.5rem); line-height: 1.06; }
+
+.hero figure{max-width:540px;margin-top:24px}.hero > p:not(.eyebrow){max-width:760px;color:var(--muted);font-size:1.12rem;line-height:1.75}@media(max-width:620px){.header{flex-wrap:wrap;gap:12px;padding-block:12px}.hero > p:not(.eyebrow){font-size:1rem}}

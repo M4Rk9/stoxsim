@@ -3,6 +3,9 @@ import { signupSource } from "./lib/signup-source";
 import { normalizeReferralCode, savedReferralCode, saveReferralCode } from "./lib/referral-code";
 
 import PublicLinks from "./components/PublicLinks";
+import PublicDiscovery, { PublicNavigation } from "./components/PublicDiscovery";
+import PublicFeatureVisual from "./components/PublicFeatureVisual";
+import discoveryStyles from "./components/PublicDiscovery.module.css";
 import Brand from "./components/Brand";
 import SocialLinks from "./components/SocialLinks";
 import { WorkspaceButton, WorkspaceBadge, WorkspaceNotice } from "./components/WorkspaceUI";
@@ -1296,24 +1299,17 @@ export default function Home() {
             __html: JSON.stringify(HOME_FAQ_STRUCTURED_DATA).replace(/</g, "\\u003c"),
           }}
         />
-        <nav className="welcomeNav">
-          <Brand />
-          <div className="welcomeNavLinks">
-            <a href="/academy">Academy</a>
-            <a href="/paper-trading">Paper trading</a>
-            <a href="/stock-market-simulator-india">India simulator</a>
-            <a href="/learn-stock-trading">Learn</a>
-          </div>
-        </nav>
+        <header className="welcomeNav"><Brand /><PublicNavigation /></header>
         <section className="welcomeGrid">
           <div className="welcomeCopy">
-            <span className="eyebrow">PAPER TRADING · MARKET RESEARCH</span>
+            <span className="eyebrow">FREE PAPER TRADING · AI-ASSISTED MARKET RESEARCH</span>
             <h1>Paper Trade Like Never Before.</h1>
-            <p className="welcomeTagline">Research smarter, Practice Better.</p>
+            <p className="welcomeTagline">Research smarter. Practice better.</p>
             <p>Research Indian and US stocks and ETFs, examine ideas with Finwiz AI, and practise with virtual money. Keep a strategy journal, review your decisions, and learn what to investigate next.</p>
             <div className="featureRow">
               <span>India &amp; US markets</span><span>Virtual portfolios</span><span>Finwiz AI</span>
             </div>
+            <div className={discoveryStyles.heroGraphic}><PublicFeatureVisual kind="candles" /></div>
           </div>
           <form className="authCard" id="get-started" onSubmit={submitAuth}>
             <div className="authTabs">
@@ -1376,6 +1372,7 @@ export default function Home() {
             </article>
           </div>
         </section>
+        <PublicDiscovery />
         <section className="welcomeFaq" aria-labelledby="stoxsim-faq">
           <div>
             <span className="eyebrow">COMMON QUESTIONS</span>
