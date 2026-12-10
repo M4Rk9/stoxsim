@@ -36,7 +36,7 @@ export default function PaperTradingPage() {
         { title: "Research before acting", body: "Search a stock or ETF, inspect its available quote, chart and company information, then form a reason for the trade." },
         { title: "Place and review", body: "Submit a simulated order and revisit the position later to compare the outcome with your original reasoning." },
       ]}
-      note={<>Paper trading cannot reproduce every feature of real execution, including liquidity, slippage, taxes and market impact. StoxSim is an educational simulator—not a broker or investment adviser.</>}
+      note={<><p>Imagine a ₹100 limit buy while the best ask is ₹101. Waiting leaves the order unfilled. If the ask drops to ₹100, the available quantity still matters. Record both the intended size and the filled quantity. <a href="/academy/orders-and-spreads">Work through a partial fill</a>.</p><p>Paper trading cannot reproduce every feature of real execution, including liquidity, slippage, taxes and market impact. StoxSim is an educational simulator—not a broker or investment adviser.</p></>}
     />
   );
 }

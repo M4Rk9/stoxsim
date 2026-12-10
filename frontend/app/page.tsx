@@ -2,6 +2,7 @@
 import { signupSource } from "./lib/signup-source";
 import { normalizeReferralCode, savedReferralCode, saveReferralCode } from "./lib/referral-code";
 
+import PublicLinks from "./components/PublicLinks";
 import Brand from "./components/Brand";
 import SocialLinks from "./components/SocialLinks";
 import { WorkspaceButton, WorkspaceBadge, WorkspaceNotice } from "./components/WorkspaceUI";
@@ -1298,6 +1299,7 @@ export default function Home() {
         <nav className="welcomeNav">
           <Brand />
           <div className="welcomeNavLinks">
+            <a href="/academy">Academy</a>
             <a href="/paper-trading">Paper trading</a>
             <a href="/stock-market-simulator-india">India simulator</a>
             <a href="/learn-stock-trading">Learn</a>
@@ -1357,7 +1359,7 @@ export default function Home() {
             <article>
               <strong>01</strong>
               <h3>Learn without financial risk</h3>
-              <p>Create virtual Indian and US portfolios, try simulated trades and learn from mistakes without depositing money.</p>
+              <p>Buy 20 virtual shares at ₹100 and sell at ₹105. Your gross gain is ₹100. Use the <a href="/calculators/trading-pnl">P&amp;L calculator</a> to see how round-trip costs change the result.</p>
               <a href="/paper-trading">Explore paper trading <span aria-hidden="true">→</span></a>
             </article>
             <article>
@@ -1390,7 +1392,8 @@ export default function Home() {
         </section>
         <footer className="legalFooter welcomeLegalFooter">
           <span>StoxSim · Educational paper trading</span>
-          <nav aria-label="Legal">
+          <nav aria-label="Site information">
+            <PublicLinks />
             <a href="/paper-trading">Paper trading</a>
             <a href="/stock-market-simulator-india">India simulator</a>
             <a href="/learn-stock-trading">Learn</a>

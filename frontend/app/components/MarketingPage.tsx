@@ -1,3 +1,4 @@
+import PublicLinks from "./PublicLinks";
 import Brand from "./Brand";
 import SocialLinks from "./SocialLinks";
 import Link from "next/link";
@@ -32,6 +33,7 @@ export default function MarketingPage({
       <header className={styles.header}>
         <Brand />
         <nav className={styles.nav} aria-label="Product">
+          <Link href="/academy">Academy</Link>
           <Link href="/paper-trading">Paper trading</Link>
           <Link href="/stock-market-simulator-india">India simulator</Link>
           <Link href="/learn-stock-trading">Learn</Link>
@@ -83,7 +85,8 @@ export default function MarketingPage({
 
       <footer className={styles.footer}>
         <span>StoxSim · Educational paper trading only</span>
-        <nav aria-label="Legal">
+        <nav aria-label="Site information">
+            <PublicLinks />
           <Link href="/terms">Terms</Link>
           <Link href="/privacy">Privacy</Link>
           <Link href="/cookies">Cookies</Link>

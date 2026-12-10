@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 
+import PublicLinks from "../components/PublicLinks";
 import styles from "./status.module.css";
 
 const API_URL = (process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8080").replace(/\/$/, "");
@@ -88,6 +89,7 @@ export default function StatusPage() {
         <p className={styles.support}>
           If a problem persists, contact <a href="mailto:support.stoxsim@gmail.com">support.stoxsim@gmail.com</a> and include the request ID.
         </p>
+        <footer><nav className={styles.resources} aria-label="Site information"><PublicLinks /></nav></footer>
       </section>
     </main>
   );

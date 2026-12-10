@@ -36,7 +36,7 @@ export default function IndiaStockSimulatorPage() {
         { title: "Study the setup", body: "Use available charts, fundamentals and market context to write down why a simulated trade makes sense to you." },
         { title: "Measure the outcome", body: "Review portfolio impact and learning feedback, then decide what your process should improve next time." },
       ]}
-      note={<>Prices and company data may be delayed, stale, incomplete or unavailable. Simulated results are hypothetical and are not evidence of future investment performance.</>}
+      note={<><p>A ₹10 fall on 50 shares costs ₹500 before charges, only 0.1% of a ₹5 lakh practice account. A gap of ₹20 doubles that loss. Compare both outcomes in the <a href="/calculators/position-sizing">position sizing calculator</a> before recording a simulated order.</p><p>Prices and company data may be delayed, stale, incomplete or unavailable. Simulated results are hypothetical and are not evidence of future investment performance.</p></>}
     />
   );
 }

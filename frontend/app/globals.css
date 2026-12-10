@@ -482,7 +482,7 @@ footer { margin: 28px 0 22px; padding-top: 18px; border-top: 1px solid var(--lin
   .welcomeNav, .welcomeGrid, .welcomeSeo, .welcomeFaq, .welcomeLegalFooter { width: min(100% - 24px, 1180px); }
   .welcomeCopy h1 { font-size: 3rem; }
   .authCard { padding: 22px; }
-  .navNote, .welcomeNavLinks { display: none; }
+  .navNote, .welcomeNavLinks a:not([href="/academy"]) { display: none; }
   .welcomeSeo { padding: 68px 0; }
   .welcomeFaq { padding-bottom: 68px; }
   .welcomeSeoGrid article { padding: 23px; }
