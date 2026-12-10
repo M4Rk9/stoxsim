@@ -358,5 +358,660 @@
         "text": "This lender can still have positive equity while struggling to meet debts due tomorrow. Selling assets quickly at a discount may turn a funding shortage into further equity losses. Conversely, an injection of short-term cash does not by itself repair losses already greater than equity. In a case study, list the maturity of liabilities alongside asset values before proposing which problem a policy response addressed."
       }
     ]
+  },
+  {
+    "slug": "origins-of-stock-markets",
+    "topic": "Market history",
+    "title": "How the stock market began: Amsterdam and the VOC",
+    "summary": "Why transferable ownership changed the way long voyages and businesses could be financed.",
+    "source": [
+      "Euronext · Amsterdam exchange anniversary",
+      "https://www.euronext.com/en/about/media/bell-ceremony-archive/417th-anniversary-amsterdam-exchange"
+    ],
+    "sections": [
+      {
+        "heading": "Before a modern exchange",
+        "text": "A merchant financing one voyage faces a concentrated risk: capital is committed until the ship returns, and storms, conflict or commercial failure can destroy the investment. Pooling capital across investors separates a project's funding needs from any single person's wealth. Earlier markets traded goods, debts and other claims, so there is no single beginning for all financial markets. Amsterdam's exchange traces its modern equity-market roots to 1602 and the Dutch East India Company, also called the VOC."
+      },
+      {
+        "heading": "Ownership becomes transferable",
+        "text": "The innovation was not simply the existence of wealthy merchants. Investors could acquire an ownership claim and transfer it to another buyer. A secondary sale gives the seller liquidity without requiring the company to repay the original subscription. This distinction still matters today: buying shares from another investor does not ordinarily put fresh capital into the company's bank account. A new share issue, by contrast, can finance company operations."
+      },
+      {
+        "heading": "A worked ownership example",
+        "text": "Imagine ten investors contribute 100 units each to a company, creating 1,000 units of capital. One investor later sells their share to another person for 130. The company still holds the original contributed capital, subject to its business expenditure; the seller receives 130 and realizes a 30-unit gain before costs. The buyer now owns the claim and bears future risks. A market price can therefore change without the company's cash balance changing."
+      },
+      {
+        "heading": "What the story leaves out",
+        "text": "The VOC was part of a colonial trading system involving exploitation and coercion; financial innovation is not a moral endorsement of its activities. A market's ability to raise funds does not establish that the underlying enterprise benefits society. Modern research should examine governance, business conduct, liquidity and the rights attached to shares. In StoxSim, distinguish a secondary-market transaction from a firm's financing decision before judging an investment."
+      }
+    ],
+    "visual": {
+      "kind": "timeline",
+      "title": "Selected milestones",
+      "items": [
+        {
+          "label": "1602",
+          "text": "Amsterdam exchange traces its roots to VOC shares."
+        },
+        {
+          "label": "1792",
+          "text": "New York's Buttonwood Agreement establishes a later exchange tradition."
+        }
+      ],
+      "note": "Historical milestones, not a claim that earlier markets did not exist."
+    },
+    "related": [
+      "/features/stock-research",
+      "/academy/orders-and-spreads"
+    ],
+    "extraSources": [
+      [
+        "NYSE · Exchange history",
+        "https://www.nyse.com/history-of-nyse"
+      ]
+    ],
+    "sourceChecked": "2026-12-11"
+  },
+  {
+    "slug": "wall-street-beginnings",
+    "topic": "Market history",
+    "title": "How Wall Street became a stock exchange",
+    "summary": "The Buttonwood Agreement and the practical need for common trading rules.",
+    "source": [
+      "NYSE · Exchange history",
+      "https://www.nyse.com/history-of-nyse"
+    ],
+    "sections": [
+      {
+        "heading": "A market needs rules",
+        "text": "New York's exchange traces its roots to the agreement signed by 24 brokers on 17 May 1792. It arose in the context of early financial instability in the United States. A gathering of people willing to trade is not enough to create a dependable market: participants need conventions for prices, counterparties and settlement. Organized exchanges developed these arrangements over time."
+      },
+      {
+        "heading": "Why a price is useful",
+        "text": "A market brings bids and offers together. An agreed trade reveals what a buyer and seller accepted at that moment; it does not establish the intrinsic value of the business or the price the next person will obtain. More participation can improve price discovery but also introduces new forms of competition and operational risk. Exchange rules and oversight matter precisely because incentives do not always align."
+      },
+      {
+        "heading": "A simple order-book experiment",
+        "text": "Suppose one seller offers 10 shares at $20 and another offers 20 at $21. A buyer seeking 25 shares immediately would pay $515, or $20.60 per share if both offers remain available. The last displayed quote could have been $20. A larger order moves through the available prices. Comparing this result with a $20 limit order illustrates the difference between execution certainty and price control."
+      },
+      {
+        "heading": "From history to modern practice",
+        "text": "Use the US virtual portfolio to study a quote, note the currency and timestamp, and record the difference between a market order and a planned limit. Modern electronic matching is faster than historical broker meetings, but the essential question remains: who is willing to trade, how much, and at what price? Simulated fills are not evidence of actual market liquidity."
+      }
+    ],
+    "visual": {
+      "kind": "timeline",
+      "title": "An exchange takes shape",
+      "items": [
+        {
+          "label": "17 May 1792",
+          "text": "24 brokers sign the Buttonwood Agreement."
+        },
+        {
+          "label": "Modern practice",
+          "text": "Electronic orders and market rules replace reliance on personal meetings."
+        }
+      ],
+      "note": "Selected historical and conceptual milestones."
+    },
+    "related": [
+      "/features/us-markets",
+      "/academy/orders-and-spreads"
+    ],
+    "extraSources": [],
+    "sourceChecked": "2026-12-11"
+  },
+  {
+    "slug": "indian-market-history",
+    "topic": "Market history",
+    "title": "From BSE to NSE: how Indian stock trading evolved",
+    "summary": "Explore the shift from broker associations to electronic equity trading in India.",
+    "source": [
+      "NSE · History and milestones",
+      "https://www.nseindia.in/static/national-stock-exchange/history-milestones"
+    ],
+    "sections": [
+      {
+        "heading": "Two important exchange traditions",
+        "text": "The Bombay Stock Exchange traces its institutional origins to a broker association established in 1875. The National Stock Exchange was recognized in 1993 and began operations in 1994, initially in debt securities and subsequently in equities. These milestones mark different phases of Indian capital-market development rather than a claim that one venue replaced every other market."
+      },
+      {
+        "heading": "What electronic matching changes",
+        "text": "Screen-based trading lets participants observe standardized quotes and submit orders through a network. The exchange, clearing arrangements and depositories perform different functions: the trade matches a buyer with a seller, clearing determines obligations, and securities records document ownership. A faster interface does not remove the need for risk controls or reliable settlement."
+      },
+      {
+        "heading": "Compare two hypothetical listings",
+        "text": "Imagine a company quoted at ₹100 on one venue and ₹100.20 on another. Buying on the cheaper venue is not automatically a risk-free gain: the displayed quotes may be stale, available size may be small and transaction charges may exceed the difference. The exchange code, bid, ask and timestamp matter. A difference of ₹0.20 on 50 shares is only ₹10 before costs."
+      },
+      {
+        "heading": "Practise the habit",
+        "text": "In StoxSim, identify the exchange and currency when researching supported NSE and BSE instruments. Coverage depends on the data provider. Build a watchlist and compare execution costs instead of treating two differently timed quotes as interchangeable. Learn how the trade affects cash, holdings and risk rather than focusing only on the most recent price."
+      }
+    ],
+    "visual": {
+      "kind": "timeline",
+      "title": "Indian exchange milestones",
+      "items": [
+        {
+          "label": "1875",
+          "text": "BSE's predecessor broker association established."
+        },
+        {
+          "label": "1993",
+          "text": "NSE recognized as a stock exchange."
+        },
+        {
+          "label": "1994",
+          "text": "NSE launches operations, including equity trading."
+        }
+      ],
+      "note": "Dates refer to selected institutional milestones."
+    },
+    "related": [
+      "/stock-market-simulator-india",
+      "/calculators/trading-pnl"
+    ],
+    "extraSources": [
+      [
+        "BSE · Exchange history investor presentation",
+        "https://www.bseindia.com/downloads1/Investor_Presentation_17_March_2017.pdf"
+      ]
+    ],
+    "sourceChecked": "2026-12-11"
+  },
+  {
+    "slug": "wall-street-crash-1929",
+    "topic": "Financial crises and crashes",
+    "title": "The 1929 stock market crash and the Great Depression",
+    "summary": "A dramatic equity collapse illustrates leverage, drawdown and the difference between a crash and an economic depression.",
+    "source": [
+      "Federal Reserve History · Stock market crash of 1929",
+      "https://www.federalreservehistory.org/essays/stock-market-crash-of-1929"
+    ],
+    "sections": [
+      {
+        "heading": "When optimism meets leverage",
+        "text": "During the late 1920s equity speculation increased, and borrowing to purchase shares could amplify both gains and losses. The crash in October 1929 occurred during a wider economic contraction. Federal Reserve historical accounts describe the severe decline in the Dow and subsequent weakness, but a single stock-market event cannot explain all of the Great Depression."
+      },
+      {
+        "heading": "A crash is not the whole depression",
+        "text": "Bank failures, contracting credit and other economic disturbances followed. The relationship between falling asset prices and real economic activity is complex: losses can reduce confidence, collateral values and demand, while worsening economic prospects can push asset prices lower. Separate the initial market shock from the longer sequence of banking and monetary problems. Historical interpretations differ on the precise strength of each channel."
+      },
+      {
+        "heading": "Why leverage makes recovery harder",
+        "text": "A hypothetical investor buys assets worth 100 using 50 of their own money and 50 of debt. A 30% asset decline leaves assets of 70 and debt of 50, so equity drops from 50 to 20: a 60% loss before interest. Returning to 50 from 20 requires a 150% equity gain. This example is deliberately simplified and is not an estimate of a historical investor's actual position."
+      },
+      {
+        "heading": "Practise a stress test",
+        "text": "Compare an unleveraged virtual portfolio against a simplified leveraged balance sheet on paper. Ask what happens if prices decline further or funding becomes unavailable. Record maximum loss assumptions before choosing a position. Use the drawdown lesson and Scenario Lab to explore adverse outcomes without treating a historical crash as a prediction of the next one."
+      }
+    ],
+    "visual": {
+      "kind": "bars",
+      "title": "Hypothetical equity under a 30% asset shock",
+      "unit": "units",
+      "items": [
+        {
+          "label": "Initial equity",
+          "value": 50
+        },
+        {
+          "label": "Equity after shock",
+          "value": 20
+        }
+      ],
+      "note": "Illustration of leverage, not historical Dow data."
+    },
+    "related": [
+      "/features/scenario-lab",
+      "/academy/drawdown-recovery"
+    ],
+    "extraSources": [
+      [
+        "Federal Reserve History · Great Depression",
+        "https://www.federalreservehistory.org/essays/great-depression"
+      ]
+    ],
+    "sourceChecked": "2026-12-11"
+  },
+  {
+    "slug": "dot-com-bubble",
+    "topic": "Financial crises and crashes",
+    "title": "The dot-com bubble: growth expectations and valuation",
+    "summary": "How enthusiasm for a genuine technology can coexist with unrealistic stock valuations.",
+    "source": [
+      "Federal Reserve · Financial stability speech, 21 November 2025",
+      "https://www.federalreserve.gov/newsevents/speech/jefferson20251121a.htm"
+    ],
+    "sections": [
+      {
+        "heading": "A promising technology is not a price target",
+        "text": "The internet opened new business models in the late 1990s. Investors anticipated substantial growth in companies associated with it, and dot-com share prices rose dramatically before the boom ended. The Federal Reserve's retrospective discussion contrasts the era with later technology cycles. A new technology can transform an economy even if many individual investments disappoint."
+      },
+      {
+        "heading": "Expectations embedded in a valuation",
+        "text": "A stock's price reflects expectations about future cash flows and the compensation investors require for risk. A company can grow revenue yet disappoint shareholders when the price already assumed faster growth or higher margins. Young businesses may also need repeated funding before they become self-supporting. The gap between a company's commercial opportunity and its share valuation is central to understanding speculative cycles."
+      },
+      {
+        "heading": "A valuation experiment",
+        "text": "Assume a fictional business earns ₹5 per share. At a multiple of 40 its share price would be ₹200. If earnings rise 20% to ₹6 but the multiple declines to 20, the implied price becomes ₹120, a 40% decline despite earnings growth. This is not a claim that historical dot-com firms shared these earnings or multiples; it isolates a mathematical relationship."
+      },
+      {
+        "heading": "Apply it to research",
+        "text": "Use Finwiz AI to explain how a valuation multiple works, then verify real earnings and cash flow in a company's disclosures. Record a range of assumptions rather than a single target. A thesis should explain not only why an industry might grow but also what an investor pays for that growth, how the business finances itself and what would invalidate the thesis."
+      }
+    ],
+    "visual": {
+      "kind": "bars",
+      "title": "Illustrative price despite earnings growth",
+      "unit": "₹",
+      "items": [
+        {
+          "label": "₹5 EPS × 40",
+          "value": 200
+        },
+        {
+          "label": "₹6 EPS × 20",
+          "value": 120
+        }
+      ],
+      "note": "Hypothetical valuation inputs; not historical prices."
+    },
+    "related": [
+      "/features/finwiz-ai",
+      "/academy/earnings-per-share"
+    ],
+    "extraSources": [],
+    "sourceChecked": "2026-12-11"
+  },
+  {
+    "slug": "covid-market-crash-2020",
+    "topic": "Financial crises and crashes",
+    "title": "The COVID-19 market crash of 2020",
+    "summary": "Why liquidity, uncertainty and recovery matter as much as a headline index loss.",
+    "source": [
+      "Federal Reserve · April 2020 FOMC minutes",
+      "https://www.federalreserve.gov/monetarypolicy/fomcminutes20200429.htm"
+    ],
+    "sections": [
+      {
+        "heading": "An abrupt change in expectations",
+        "text": "In March 2020 the pandemic increased uncertainty about business activity and financial conditions. Federal Reserve minutes describe sharp declines in risky assets, deteriorating liquidity and extreme volatility. Investors faced questions about future revenue, financing and the ability of businesses to operate. Market prices adjusted rapidly to information that was incomplete and evolving."
+      },
+      {
+        "heading": "Liquidity is a separate risk",
+        "text": "Liquidity is the ability to trade a position without excessive delay or price concession. In stressed markets a portfolio can be difficult to sell at its last quoted price. Funds and firms that need cash may sell assets even when their long-term beliefs have not changed. A falling price can therefore reflect both changed economic expectations and immediate funding needs."
+      },
+      {
+        "heading": "A recovery experiment",
+        "text": "If a hypothetical index falls from 100 to 70, it has lost 30%. Returning from 70 to 100 requires a gain of about 42.86%. A subsequent 30% rebound reaches only 91. The Federal Reserve's later financial stability review notes that broad equity prices rebounded after pandemic-related declines; the numerical example here is an illustration, not the actual path of any index."
+      },
+      {
+        "heading": "Build a plan before a shock",
+        "text": "Consider cash needs, concentration and how frequently you can realistically review positions. In Scenario Lab, compare different hypothetical drawdowns and record whether the loss would breach your original risk budget. Do not interpret the speed of a previous recovery as a guarantee of the next one. A simulator cannot reproduce every trading constraint present during severe market disruption."
+      }
+    ],
+    "visual": {
+      "kind": "bars",
+      "title": "Hypothetical fall and partial rebound",
+      "unit": "index units",
+      "items": [
+        {
+          "label": "Start",
+          "value": 100
+        },
+        {
+          "label": "30% fall",
+          "value": 70
+        },
+        {
+          "label": "30% rebound",
+          "value": 91
+        }
+      ],
+      "note": "Illustrative path, not historical index data."
+    },
+    "related": [
+      "/features/scenario-lab",
+      "/academy/drawdown-recovery"
+    ],
+    "extraSources": [
+      [
+        "Federal Reserve · 2020 financial stability",
+        "https://www.federalreserve.gov/publications/2020-financial-stability.htm"
+      ]
+    ],
+    "sourceChecked": "2026-12-11"
+  },
+  {
+    "slug": "black-wednesday-soros",
+    "topic": "Legendary trades and investors",
+    "title": "George Soros and Black Wednesday: betting against a currency peg",
+    "summary": "A famous macro trade illustrates the difference between policy promises, market pressure and risk.",
+    "source": [
+      "Bank of England · History, 16 September 1992",
+      "https://www.bankofengland.co.uk/about/history"
+    ],
+    "sections": [
+      {
+        "heading": "A currency inside a policy band",
+        "text": "The European Exchange Rate Mechanism sought to limit exchange-rate fluctuations between participating currencies. In September 1992 sterling faced pressure near its permitted boundary. UK authorities tried to support the currency through intervention and changes in interest rates, but withdrew from the mechanism on 16 September. The event became known as Black Wednesday."
+      },
+      {
+        "heading": "What the trade was testing",
+        "text": "George Soros became associated with the successful bet against sterling. The economic reasoning centered on a mismatch between the exchange-rate commitment and the costs of defending it. A short currency position benefits when the borrowed or sold currency declines relative to the currency used to measure the result. Profit also depends on financing, execution and position size. The policy event is documented by the central bank; exact personal and fund-level profit figures are not treated here as audited facts."
+      },
+      {
+        "heading": "A worked currency example",
+        "text": "Suppose a trader sells £100 at $2 per pound and later repurchases the same amount at $1.80. Gross dollar profit is $20 before financing and fees. If sterling instead rises to $2.20, the gross loss is $20. Scaling the trade multiplies both outcomes; borrowing, collateral requirements and intervention can force closure before a thesis plays out."
+      },
+      {
+        "heading": "Do not confuse conviction with certainty",
+        "text": "A successful historical trade is often retold as inevitable, but prior to the event the timing and policy response were uncertain. Record an adverse scenario, financing constraints and what evidence would change your thesis. StoxSim's equity simulator is not a currency trading service; use the scenario tools to practise the general reasoning without implying that the historical trade can be recreated."
+      }
+    ],
+    "visual": {
+      "kind": "bars",
+      "title": "Hypothetical exchange-rate short",
+      "unit": "USD per £",
+      "items": [
+        {
+          "label": "Sale rate",
+          "value": 2
+        },
+        {
+          "label": "Repurchase rate",
+          "value": 1.8
+        }
+      ],
+      "note": "Illustrative rates only; not actual 1992 exchange-rate observations."
+    },
+    "related": [
+      "/features/scenario-lab",
+      "/features/strategy-journal"
+    ],
+    "extraSources": [
+      [
+        "Business Insider via Yahoo Finance · Soros and sterling",
+        "https://finance.yahoo.com/news/george-soros-didnt-bet-against-072200656.html"
+      ]
+    ],
+    "sourceChecked": "2026-12-11"
+  },
+  {
+    "slug": "gamestop-short-squeeze",
+    "topic": "Extraordinary company stories",
+    "title": "GameStop in 2021: short interest, attention and market structure",
+    "summary": "Understand why a stock's price can move rapidly without a simple single-cause explanation.",
+    "source": [
+      "SEC · Staff report announcement on early 2021 market conditions",
+      "https://www.sec.gov/newsroom/press-releases/2021-212"
+    ],
+    "sections": [
+      {
+        "heading": "An unusual market episode",
+        "text": "In January 2021 GameStop attracted intense attention, substantial trading activity and large price movements. The SEC's subsequent staff report examines several overlapping factors including short interest, volume, social-media discussion and news coverage. A short position is created by selling borrowed shares with the intention of buying them back later; rising prices can make that obligation expensive."
+      },
+      {
+        "heading": "Why a squeeze can reinforce itself",
+        "text": "A short seller may buy shares to close an exposure voluntarily or because of margin or lending constraints. Those purchases can contribute to further demand. But not every price increase is evidence of forced short covering, and buying by other investors can matter. Options activity and market intermediaries also complicate the picture. Avoid using a single explanation for every change in price."
+      },
+      {
+        "heading": "An asymmetric example",
+        "text": "If a hypothetical short seller sells one share for $20 and buys it back for $60, the gross loss is $40, twice the original sale proceeds. If the price falls to zero, the maximum gross gain from the sale is $20. Borrowing costs, collateral and timing can change both outcomes. The example is not GameStop price data and does not establish the size of any participant's loss."
+      },
+      {
+        "heading": "Research beyond a viral headline",
+        "text": "Distinguish an event's reported facts from social-media interpretations. Read primary filings, check timestamps and examine the limitations of any short-interest metric. In virtual practice, record why a trade makes sense and the maximum tolerable loss. A rapid price increase or high engagement is not a substitute for a reasoned investment thesis."
+      }
+    ],
+    "visual": {
+      "kind": "bars",
+      "title": "Hypothetical short sale",
+      "unit": "USD",
+      "items": [
+        {
+          "label": "Initial sale",
+          "value": 20
+        },
+        {
+          "label": "Buyback cost",
+          "value": 60
+        }
+      ],
+      "note": "Example of short-sale exposure, not actual GME prices."
+    },
+    "related": [
+      "/features/stock-research",
+      "/features/strategy-journal"
+    ],
+    "extraSources": [],
+    "sourceChecked": "2026-12-11"
+  },
+  {
+    "slug": "volkswagen-short-squeeze",
+    "topic": "Legendary trades and investors",
+    "title": "The Volkswagen short squeeze of 2008",
+    "summary": "An ownership disclosure shows why liquidity and borrowing can overwhelm a directional thesis.",
+    "source": [
+      "Porsche SE · 26 October 2008 announcement",
+      "https://www.porsche-se.com/en/media/press-releases/detail/porsche-heads-for-domination-agreement-1"
+    ],
+    "sections": [
+      {
+        "heading": "The disclosure that changed expectations",
+        "text": "On 26 October 2008 Porsche disclosed that it held 42.6% of Volkswagen ordinary shares and cash-settled options relating to another 31.5%. The combined economic exposure was 74.1%; options exposure should not be confused with direct ownership. The announcement changed market participants' expectations about the number of shares that might be available."
+      },
+      {
+        "heading": "Why scarcity matters",
+        "text": "A short seller must eventually return borrowed shares. If many participants seek to buy and relatively few sellers are willing to offer shares, execution prices can rise sharply. Porsche's later announcement described short sellers purchasing shares to meet obligations. Academic analysis of the episode also examines constraints on arbitrage. Even an apparently plausible view about fundamental value may fail when liquidity and financing become binding."
+      },
+      {
+        "heading": "A supply experiment",
+        "text": "Suppose traders collectively need 100 shares to close short positions, but only 20 shares are offered at the current price. The other 80 shares cannot be assumed available at that price. Some buyers may need to bid higher or wait. A short interest measure alone does not identify the future supply curve, and available shares can change as owners decide to trade."
+      },
+      {
+        "heading": "The practical lesson",
+        "text": "Before evaluating a leveraged trade, ask whether the instrument is liquid, whether the financing can be withdrawn and whether an adverse move can force an exit. Compare directional conviction with operational constraints. Use StoxSim's risk tools to understand payoff asymmetry rather than attempting to replicate historical squeezes or treating them as reliable trading signals."
+      }
+    ],
+    "visual": {
+      "kind": "bars",
+      "title": "Porsche's disclosed exposure, 26 October 2008",
+      "unit": "%",
+      "items": [
+        {
+          "label": "Direct ordinary shares",
+          "value": 42.6
+        },
+        {
+          "label": "Cash-settled options exposure",
+          "value": 31.5
+        }
+      ],
+      "note": "Source: Porsche SE announcement. Options exposure is not direct ownership."
+    },
+    "related": [
+      "/features/futures-options",
+      "/academy/orders-and-spreads"
+    ],
+    "extraSources": [
+      [
+        "Porsche SE · 29 October 2008 statement",
+        "https://www.porsche-se.com/en/media/press-releases/detail/short-sellers-responsible-for-extreme-price-movements-in-volkswagen-ordinary-shares-1"
+      ]
+    ],
+    "sourceChecked": "2026-12-11"
+  },
+  {
+    "slug": "nvidia-rise",
+    "topic": "Extraordinary company stories",
+    "title": "Nvidia's rise: from graphics to accelerated computing",
+    "summary": "Study how a technological platform can expand its addressable market without assuming its stock price must follow.",
+    "source": [
+      "NVIDIA · Corporate history",
+      "https://www.nvidia.com/en-in/about-nvidia/corporate-timeline/"
+    ],
+    "sections": [
+      {
+        "heading": "Graphics as a computing problem",
+        "text": "Nvidia began as a graphics-focused company in 1993. Its corporate history identifies the 1999 GPU milestone as an important step in its development. Graphics tasks benefit from performing many similar calculations in parallel. Over time, parallel computing became relevant to workloads beyond rendering images, including scientific computing and artificial intelligence."
+      },
+      {
+        "heading": "A business model expands",
+        "text": "A specialized hardware supplier can grow when customers discover new applications for its technology. Software tooling and developer familiarity can make a hardware platform more useful, but competition, customer concentration and changes in supply remain important. A company's own history explains its milestones; it is not an independent assessment of future earnings or competitive durability."
+      },
+      {
+        "heading": "Separate sales growth and valuation",
+        "text": "Imagine a fictional chip company with revenue of ₹100 crore and an operating margin of 20%, generating ₹20 crore of operating profit. If revenue doubles and margin falls to 10%, operating profit stays at ₹20 crore. A growing end market does not guarantee proportional earnings growth. Investors should separately examine margins, investment requirements and the valuation already reflected in a share price."
+      },
+      {
+        "heading": "A research checklist",
+        "text": "Read the company's audited financial statements and compare sales, gross margin, operating cash flow and major customer risks. Distinguish historic technology milestones from forecasts. Use Finwiz AI to clarify unfamiliar terms, then check primary disclosures. A paper trade may help test your process; it cannot establish the intrinsic value of a company."
+      }
+    ],
+    "visual": {
+      "kind": "bars",
+      "title": "Hypothetical operating profit bridge",
+      "unit": "₹ crore",
+      "items": [
+        {
+          "label": "Initial revenue",
+          "value": 100
+        },
+        {
+          "label": "Later revenue",
+          "value": 200
+        },
+        {
+          "label": "Initial operating profit",
+          "value": 20
+        },
+        {
+          "label": "Later operating profit",
+          "value": 20
+        }
+      ],
+      "note": "Illustrative company, not Nvidia financial results."
+    },
+    "related": [
+      "/features/finwiz-ai",
+      "/academy/cash-versus-profit"
+    ],
+    "extraSources": [],
+    "sourceChecked": "2026-12-11"
+  },
+  {
+    "slug": "interest-rates-and-bonds",
+    "topic": "Economics and monetary policy",
+    "title": "Why bond prices can fall when interest rates rise",
+    "summary": "Use a one-period bond example to connect interest rates with asset valuations.",
+    "source": [
+      "Federal Reserve · Financial stability",
+      "https://www.federalreserve.gov/publications/2020-financial-stability.htm"
+    ],
+    "sections": [
+      {
+        "heading": "The discounting idea",
+        "text": "A payment to be received in the future is worth less than the same payment today when the required return is positive. For a simple bond with a known maturity payment, raising the discount rate reduces the current value of that payment. Real bonds may have coupons, credit risk and liquidity considerations, but the simple example isolates the role of rates."
+      },
+      {
+        "heading": "Work through one payment",
+        "text": "Suppose a fictional bond pays ₹110 one year from now. With a required annual return of 10%, its present value is ₹100. At 5%, it is about ₹104.76; at 15%, about ₹95.65. These are mathematical values for a single certain payment, not quoted bond prices or policy forecasts."
+      },
+      {
+        "heading": "Where equity enters the picture",
+        "text": "A business with cash flows expected far in the future can also be sensitive to a change in the discount rate. Unlike a simple bond, however, those cash flows are uncertain. Interest-rate changes may affect both expected revenue and financing costs, so equity prices do not have to move mechanically in the opposite direction to rates."
+      },
+      {
+        "heading": "Test the assumptions",
+        "text": "Use a compound interest calculator to see how future values vary with rates, then consider the inverse present-value problem. Keep the expected cash flow constant when isolating the effect of a rate change. When studying an actual company, separate a change in operating performance from a change in the price investors are willing to pay."
+      }
+    ],
+    "visual": {
+      "kind": "bars",
+      "title": "Present value of ₹110 due in one year",
+      "unit": "₹",
+      "items": [
+        {
+          "label": "5% rate",
+          "value": 104.76
+        },
+        {
+          "label": "10% rate",
+          "value": 100
+        },
+        {
+          "label": "15% rate",
+          "value": 95.65
+        }
+      ],
+      "note": "Hypothetical certain payment; excludes credit and liquidity risk."
+    },
+    "related": [
+      "/calculators/compound-interest",
+      "/features/scenario-lab"
+    ],
+    "extraSources": [],
+    "sourceChecked": "2026-12-11"
+  },
+  {
+    "slug": "trading-review-bias",
+    "topic": "Trading psychology",
+    "title": "Outcome bias: a winning trade can still be a poor decision",
+    "summary": "Learn to review decisions using information available before the trade, not only profit and loss.",
+    "source": [
+      "Investor.gov · Asset allocation and diversification",
+      "https://www.investor.gov/additional-resources/general-resources/publications-research/info-sheets/beginners-guide-asset"
+    ],
+    "sections": [
+      {
+        "heading": "Process and outcome are different",
+        "text": "A single trade is one observation under uncertainty. A profitable result may come from a weak thesis that happened to benefit from an unexpected event. A loss can follow a disciplined decision whose adverse scenario was already anticipated. Evaluating decisions solely by the final profit encourages hindsight and makes it hard to improve consistently."
+      },
+      {
+        "heading": "A journal experiment",
+        "text": "Imagine ten virtual trades with four gains of ₹200 and six losses of ₹100. The gross outcome is ₹200, or ₹20 per trade. If costs average ₹25 per trade, the net result is a ₹50 loss. Reviewing a single winning trade would miss the cost and frequency problem. The sample is also too small to prove that the strategy has a durable edge."
+      },
+      {
+        "heading": "Review the available evidence",
+        "text": "Write the original reason, entry assumptions, planned risk and conditions that would invalidate the idea before opening a virtual position. After closing, compare what happened with those assumptions rather than rewriting the thesis to match the result. Record execution differences and costs. Use the same review questions for both winning and losing trades."
+      },
+      {
+        "heading": "Keep learning sustainable",
+        "text": "Diversification and risk limits help avoid putting too much weight on any one outcome. StoxSim's Strategy Journal is intended to support reflection; it is not proof that an individual can achieve consistent real-world returns. Stop and review if a practice session becomes focused on recovering losses or chasing a leaderboard rather than learning."
+      }
+    ],
+    "visual": {
+      "kind": "bars",
+      "title": "Hypothetical ten-trade review",
+      "unit": "₹",
+      "items": [
+        {
+          "label": "Gross winners",
+          "value": 800
+        },
+        {
+          "label": "Gross losses",
+          "value": -600
+        },
+        {
+          "label": "Costs",
+          "value": -250
+        },
+        {
+          "label": "Net",
+          "value": -50
+        }
+      ],
+      "note": "Hypothetical sequence; signed bars show gains and deductions."
+    },
+    "related": [
+      "/features/strategy-journal",
+      "/academy/expectancy-after-costs"
+    ],
+    "extraSources": [],
+    "sourceChecked": "2026-12-11"
   }
 ]

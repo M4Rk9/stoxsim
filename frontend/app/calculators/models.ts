@@ -66,7 +66,7 @@ export const calculators: Calculator[] = [
   },
 ];
 
-export function evaluate(model: Calculator, inputs: Record<string, string>) {
+export function calculate(model: Calculator, inputs: Record<string, string>) {
   const values: Record<string, number> = {};
   for (const f of model.fields) {
     const raw = inputs[f.key]?.trim();
@@ -78,5 +78,10 @@ export function evaluate(model: Calculator, inputs: Record<string, string>) {
   }
   const value = model.solve(values);
   if (!Number.isFinite(value) || Math.abs(value) > Number.MAX_SAFE_INTEGER) throw new Error("The result exceeds the supported range. Use smaller values.");
-  return model.format(value);
+  return { value, values, message: model.format(value) };
 }
+
+export function evaluate(model: Calculator, inputs: Record<string, string>) {
+  return calculate(model, inputs).message;
+}
+
