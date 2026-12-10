@@ -1013,5 +1013,232 @@
     ],
     "extraSources": [],
     "sourceChecked": "2026-12-11"
+  },
+  {
+    "slug": "john-paulson-subprime-trade",
+    "topic": "Legendary trades and investors",
+    "title": "John Paulson's subprime trade: what a $15 billion reported firm gain means",
+    "summary": "A famous credit trade, the distinction between fund gains and personal income, and the risks of complex derivatives.",
+    "source": [
+      "Reuters via Environmental News Network · Paulson's 2007 compensation",
+      "https://www.enn.com/articles/34783"
+    ],
+    "sections": [
+      {
+        "heading": "The thesis",
+        "text": "Before the financial crisis, Paulson & Co. took positions designed to benefit from deteriorating mortgage credit. A credit default swap (CDS) is a contract under which a protection buyer pays premiums in exchange for a contingent payment under defined credit events. The economics depend on contract terms, counterparties and the timing of deterioration; a falling bond price alone is not necessarily the contractual trigger."
+      },
+      {
+        "heading": "What the reported gains represent",
+        "text": "The Los Angeles Times reported that Paulson's firm made about $15 billion in 2007. Reuters, citing Alpha magazine, reported approximately $3.7 billion in personal earnings for John Paulson that year. These are different measures, not two independent gains to be added together or an audited ranking of individual trades. The SEC separately reported an approximately $1 billion profit on Paulson's opposite CDS positions in the ABACUS transaction."
+      },
+      {
+        "heading": "The legal and ethical context",
+        "text": "In 2010 the SEC alleged that Goldman Sachs and Fabrice Tourre misrepresented material information about the ABACUS mortgage-linked transaction, including Paulson's role in choosing the reference portfolio. The complaint charged Goldman and Tourre, not Paulson. This case illustrates why the incentives of counterparties and the disclosure of conflicting interests matter alongside the payoff of a trade. The crisis also inflicted major losses on households, borrowers and institutions."
+      },
+      {
+        "heading": "A simplified cost-of-waiting example",
+        "text": "Imagine paying $2 annually for two years for protection on a fictional $100 reference exposure. If the contract ultimately pays $30, net receipts are $26 before other costs; if no payment occurs, the premiums are lost. The actual CDS market involves additional settlement, collateral and valuation rules. In a virtual journal, write down the carrying cost, adverse scenarios and evidence needed to justify the thesis. StoxSim does not simulate these CDS contracts."
+      }
+    ],
+    "visual": {
+      "kind": "bars",
+      "title": "Reported 2007 figures: distinct measures",
+      "unit": "USD billion",
+      "items": [
+        {
+          "label": "Firm gains (reported)",
+          "value": 15
+        },
+        {
+          "label": "Personal earnings (reported)",
+          "value": 3.7
+        }
+      ],
+      "note": "Sources: Los Angeles Times and Reuters/Alpha magazine. Figures overlap economically and must not be added."
+    },
+    "related": [
+      "/academy/credit-crisis",
+      "/features/strategy-journal"
+    ],
+    "extraSources": [
+      [
+        "Los Angeles Times · Paulson and the SEC case",
+        "https://www.latimes.com/archives/la-xpm-2010-apr-17-la-fi-goldman-paulson17-2010apr17-story.html"
+      ],
+      [
+        "SEC · 16 April 2010 digest",
+        "https://www.sec.gov/news/digest/2010/dig041610.htm"
+      ],
+      [
+        "SEC · ABACUS complaint announcement",
+        "https://www.sec.gov/newsroom/press-releases/2010-59-sec-charges-goldman-sachs-fraud-structuring-marketing-cdo-tied-subprime-mortgages"
+      ]
+    ],
+    "sourceChecked": "2026-12-11"
+  },
+  {
+    "slug": "michael-burry-big-short",
+    "topic": "Legendary trades and investors",
+    "title": "Michael Burry and the Big Short: being early can be costly",
+    "summary": "Why an evidence-driven credit thesis still needs financing, patience and careful risk management.",
+    "source": [
+      "Vanderbilt University · Transcript of Michael Burry's 2011 talk",
+      "https://news.vanderbilt.edu/2011/04/13/michael-burry-transcript/"
+    ],
+    "sections": [
+      {
+        "heading": "Start with the loans",
+        "text": "In his 2011 Vanderbilt talk, Burry described examining mortgage underwriting and the scheduled changes to borrowers' initial rates. Rather than simply predicting a decline in house prices, he identified how repayment difficulty might affect particular mortgage securities. He sought protection through credit default swaps on selected subordinated mortgage-backed securities."
+      },
+      {
+        "heading": "Why timing matters",
+        "text": "A protection buyer must typically continue making payments while waiting for a thesis to materialize. Market valuations can move against the position, counterparties can demand collateral according to contract terms, and fund investors may seek withdrawals. Burry described the tension between his research and investor expectations. In a retrospective account, he said he sold most of these swaps profitably in 2007. That outcome does not establish an audited personal-profit figure."
+      },
+      {
+        "heading": "A worked carrying-cost illustration",
+        "text": "Suppose a hypothetical trade costs $3 each year to maintain. After three years the cumulative cost is $9. If the favorable event never occurs, that cost is lost; if it produces $20 in gross proceeds, the simplified net result is $11. A correct direction alone cannot establish a profitable trade when time, contract terms and liquidity are uncertain."
+      },
+      {
+        "heading": "Practise research rather than copying the trade",
+        "text": "In Strategy Journal, record the evidence and the conditions that would invalidate an idea. In Scenario Lab, compare an immediate payoff, a delayed payoff and no payoff using hypothetical assumptions. Credit derivatives are not supported in StoxSim's equity simulator; this case study is about disciplined research and funding risk, not instructions to recreate the trade."
+      }
+    ],
+    "visual": {
+      "kind": "bars",
+      "title": "Hypothetical three-year carrying cost",
+      "unit": "USD",
+      "items": [
+        {
+          "label": "Year 1",
+          "value": 3
+        },
+        {
+          "label": "Year 2 cumulative",
+          "value": 6
+        },
+        {
+          "label": "Year 3 cumulative",
+          "value": 9
+        }
+      ],
+      "note": "Illustrative figures, not Scion Capital's historical costs."
+    },
+    "related": [
+      "/features/strategy-journal",
+      "/features/scenario-lab"
+    ],
+    "extraSources": [
+      [
+        "Lawrence University · Burry retrospective",
+        "https://blogs.lawrence.edu/economics/2010/04/michael_burry_saw_the_financia.html"
+      ]
+    ],
+    "sourceChecked": "2026-12-11"
+  },
+  {
+    "slug": "jim-simons-medallion",
+    "topic": "Legendary trades and investors",
+    "title": "Jim Simons and Medallion: the mathematics of a remarkable fund",
+    "summary": "Understand the reported difference between gross and net returns, and why an exceptional fund is not a replicable trading recipe.",
+    "source": [
+      "Wall Street Journal · Medallion retrospective",
+      "https://www.wsj.com/finance/investing/how-did-jim-simonss-firm-make-100-billion-he-told-his-secrets-to-our-reporter-f7b335f9"
+    ],
+    "sections": [
+      {
+        "heading": "A research culture",
+        "text": "Jim Simons brought a mathematical approach to investment management through Renaissance Technologies. Quantitative research develops testable hypotheses from data, then examines whether an apparent pattern remains useful when trading frictions and new observations are included. A model that explains past prices can still fail on new data."
+      },
+      {
+        "heading": "Understand the return statistic",
+        "text": "The Wall Street Journal reported average annual after-fee returns of approximately 39% for Medallion between 1988 and 2018. Institutional Investor discussed reported average gross annual returns around 66% over the same interval, citing published secondary research. Average annual returns are not necessarily compounded returns. These figures are not an audited statement of Simons' personal wealth or a promise that another investor could have reinvested all proceeds."
+      },
+      {
+        "heading": "A hypothetical backtest",
+        "text": "A strategy with a 0.3% gross gain per completed trade and 0.25% costs would have only 0.05% net before other effects. If estimated costs were understated by 0.1 percentage point, the estimated net edge would become negative. A strategy selected from hundreds of trials also needs an untouched test sample to reduce selection bias."
+      },
+      {
+        "heading": "The lesson for a practice portfolio",
+        "text": "Use a journal to state rules before evaluating outcomes. Track sample size, costs and results outside the period used to discover the idea. Do not infer a trading signal from a famous manager's returns: the exact models, funding arrangements and execution capabilities are not publicly established in sufficient detail to reproduce the record."
+      }
+    ],
+    "visual": {
+      "kind": "bars",
+      "title": "Reported average annual Medallion returns, 1988–2018",
+      "unit": "%",
+      "items": [
+        {
+          "label": "Before fees (reported)",
+          "value": 66
+        },
+        {
+          "label": "After fees (reported)",
+          "value": 39
+        }
+      ],
+      "note": "Secondary reporting; arithmetic averages as reported, not annualized compound growth or personal income."
+    },
+    "related": [
+      "/academy/expectancy-after-costs",
+      "/features/strategy-journal"
+    ],
+    "extraSources": [
+      [
+        "Institutional Investor · Analysis of reported gross returns",
+        "https://www.institutionalinvestor.com/article/2bswymr8cih3jeaslxc00/portfolio/famed-medallion-fund-stretches-explanation-to-the-limit-professor-claims"
+      ]
+    ],
+    "sourceChecked": "2026-12-11"
+  },
+  {
+    "slug": "warren-buffett-berkshire",
+    "topic": "Legendary trades and investors",
+    "title": "Warren Buffett and Berkshire Hathaway: decades of compounding",
+    "summary": "A long historical record illustrates why annualized returns and capital allocation matter more than a single dramatic trade.",
+    "source": [
+      "Berkshire Hathaway 2024 annual report via Financial Filings",
+      "https://financialfilings.com/filings/berkshire-hathaway-inc/annual-report/2025/11093846/"
+    ],
+    "sections": [
+      {
+        "heading": "A different kind of success",
+        "text": "Berkshire Hathaway is an operating conglomerate as well as an investor in publicly traded companies. Its insurance businesses and other subsidiaries contribute to the capital-allocation story. The company's shareholder returns reflect the market value of Berkshire shares, not a series of independent trading profits belonging to Warren Buffett."
+      },
+      {
+        "heading": "Compare a defined historical period",
+        "text": "Berkshire's 2024 annual report presents a compounded annual gain of 19.9% in per-share market value for 1965–2024, compared with 10.4% for the S&P 500 including dividends. The comparison uses the company's stated series and period, not a forecast or a ranking of every investor. The path includes years of losses and relative underperformance."
+      },
+      {
+        "heading": "The arithmetic of compounding",
+        "text": "With fictional starting capital of ₹10,000 and no cash flows, a constant annual rate of 10% produces about ₹25,937 after ten years; 20% produces about ₹61,917. The illustration is not Berkshire's historical series. It demonstrates how persistent differences in growth rates can have large effects over long horizons."
+      },
+      {
+        "heading": "Read the business before the price",
+        "text": "Review operating results, capital requirements, debt and the valuation paid for an asset. A historical winner may have benefited from conditions that no longer exist at its present scale. In StoxSim, compare hypothetical compounding assumptions, then use company research to develop a thesis with evidence that could also prove it wrong."
+      }
+    ],
+    "visual": {
+      "kind": "bars",
+      "title": "Compounded annual gain, 1965–2024",
+      "unit": "%",
+      "items": [
+        {
+          "label": "Berkshire per-share market value",
+          "value": 19.9
+        },
+        {
+          "label": "S&P 500 including dividends",
+          "value": 10.4
+        }
+      ],
+      "note": "Source: Berkshire 2024 annual report, historical comparison. Past performance does not predict future returns."
+    },
+    "related": [
+      "/calculators/compound-interest",
+      "/features/stock-research"
+    ],
+    "extraSources": [],
+    "sourceChecked": "2026-12-11"
   }
 ]
