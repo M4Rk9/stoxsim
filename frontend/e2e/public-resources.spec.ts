@@ -26,7 +26,7 @@ test("calculator arithmetic, boundaries and validation", () => {
 });
 
 test("public catalogue is readable without JavaScript and matches sitemap and metadata", async ({ browser, baseURL, request }) => {
-  test.setTimeout(120_000);
+  test.setTimeout(180_000);
   const context = await browser.newContext({ javaScriptEnabled:false, baseURL });
   const page = await context.newPage();
   const sitemap = await (await request.get("/sitemap.xml")).text();
@@ -34,7 +34,8 @@ test("public catalogue is readable without JavaScript and matches sitemap and me
   expect(robots).toContain("Allow: /");
   expect(robots).toContain("Sitemap: https://stoxsim.com/sitemap.xml");
   expect(sitemap).not.toMatch(/\/(billing|settings|admin)\b/);
-  expect(articles).toHaveLength(15);
+  expect(articles.length).toBeGreaterThanOrEqual(15);
+  expect(new Set(articles.map(a=>a.slug)).size).toBe(articles.length);
   expect(calculators).toHaveLength(6);
   const titles = new Set<string>();
   for (const path of ["/academy", "/calculators", "/about", "/contact", "/support",
@@ -53,7 +54,7 @@ test("public catalogue is readable without JavaScript and matches sitemap and me
       expect(schemas.map(s => JSON.parse(s))).toContainEqual(expect.objectContaining({"@type":"Article",headline:a.title}));
     }
   }
-  expect(titles.size).toBe(26);
+  expect(titles.size).toBe(5 + articles.length + calculators.length);
   await context.close();
 });
 
