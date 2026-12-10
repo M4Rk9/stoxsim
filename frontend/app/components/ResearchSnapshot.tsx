@@ -13,7 +13,7 @@ export default function ResearchSnapshot(){
  const [owner,setOwner]=useState<string|null>(null),[region,setRegion]=useState<MarketRegion>("INDIA"),[data,setData]=useState<{region:MarketRegion;quotes:Quote[];movers:Movers|null}|null>(null),[busy,setBusy]=useState(false),[error,setError]=useState("");
  const gen=useRef(0);const last=useRef(0);
  useEffect(()=>{setOwner(session()?.user.id??null);return()=>{gen.current++;};},[]);
- async function load(){if(!owner||session()?.user.id!==owner||busy||Date.now()-last.current<10000)return;last.current=Date.now();const request=++gen.current;setBusy(true);setError("");setData(null);try{
+ async function load(){if(!owner||session()?.user.id!==owner||busy)return;if(Date.now()-last.current<10000){setError("Please allow ten seconds between snapshot requests.");return;}last.current=Date.now();const request=++gen.current;setBusy(true);setError("");setData(null);try{
  const suffix="?marketRegion="+region;const [quotes,movers]=await Promise.allSettled([authenticatedRequest<Quote[]>("market/indices"+suffix,{},owner),authenticatedRequest<Movers>("market/movers"+suffix,{},owner)]);
  if(request!==gen.current||session()?.user.id!==owner)return;
  if(quotes.status==="rejected"&&movers.status==="rejected")throw Error("Market snapshots are unavailable. Try again later.");

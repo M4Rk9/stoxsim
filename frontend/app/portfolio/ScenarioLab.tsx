@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from "react";
 import { authenticated } from "../campus/client";
 import styles from "../scenario-lab/scenario.module.css";
+import growth from "../components/Growth.module.css";
 type Definition = { id: string; title: string; version: number; inputType: string; shocks: number[]; lesson: string };
 type Credits = { plan: string; allowance: number; remaining: number; renewsAt: string | null };
 type Result = { currency: string; valuedAt: string; scenario: Definition; cash: number; startingEquity: number; projection: { returnPercent: number | null; maximumDrawdownPercent: number; steps: { step: number; shockPercent: number; equity: number; change: number }[] }; positions: { symbol: string; exchange: string; startingValue: number; endingValue: number; change: number }[]; assumptions: string[] };
@@ -14,6 +15,7 @@ export default function ScenarioLab({ accountId }: { accountId: string }) {
   const [title, setTitle] = useState("My next big idea");
   const [shocks, setShocks] = useState(["10", "25", "50"]);
   const [result, setResult] = useState<Result | null>(null);
+  const [comparisons, setComparisons] = useState<Result[]>([]);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [reload, setReload] = useState(0);
@@ -22,6 +24,7 @@ export default function ScenarioLab({ accountId }: { accountId: string }) {
   const inFlight = useRef(false);
   useEffect(() => {
     let active = true;
+    setComparisons([]);
     Promise.all([authenticated<Definition[]>("scenarios"), authenticated<Credits>("scenarios/credits")]).then(([items, allowance]) => {
       if (!active) return;
       setCatalog(items); setCredits(allowance); setError("");
@@ -44,6 +47,7 @@ export default function ScenarioLab({ accountId }: { accountId: string }) {
       const data = await authenticated<Result>(`accounts/${accountId}/scenarios`, { ...body, requestId });
       if (current !== generation.current) return;
       setResult(data); submission.current = null;
+      setComparisons(previous => [...previous, data].slice(-3));
       // Update immediately, then reconcile across tabs against the server balance.
       setCredits(c => c ? { ...c, remaining: Math.max(0, c.remaining - 1) } : c);
       const balance = await authenticated<Credits>("scenarios/credits");
@@ -91,5 +95,6 @@ export default function ScenarioLab({ accountId }: { accountId: string }) {
         </>}
       </div>
     </div>
+    {comparisons.length>1&&<section className={growth.panel} aria-label="Recent scenario comparisons"><h2>Compare recent runs</h2><p>Up to three runs from this session. Each uses its own portfolio snapshot; changes in holdings or prices may affect comparisons. No additional credits are consumed by this view.</p><div className={growth.grid}>{comparisons.map((run,index)=><article key={index} className={growth.card}><h3>{run.scenario.title}</h3><div className={growth.metric}><span>Hypothetical return</span><strong>{number(run.projection.returnPercent)}%</strong><span>Maximum drawdown {number(run.projection.maximumDrawdownPercent)}%</span><span>Starting value {run.currency==="USD"?"$":"₹"}{number(run.startingEquity)}</span><small>Snapshot {Number.isFinite(Date.parse(run.valuedAt))?new Date(run.valuedAt).toLocaleString():"unavailable"}</small></div></article>)}</div><button type="button" className={growth.button} onClick={()=>setComparisons([])}>Clear scenario comparisons</button></section>}
   </section>;
 }
