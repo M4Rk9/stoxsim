@@ -6,6 +6,7 @@ import ReportAnswer from "../finwiz/ReportAnswer";
 import { emptyPlan, strategyExchanges, strategyOrderHref, localDay, reviewDate, type StrategyPlan } from "../lib/strategy";
 import { stockHref } from "../lib/stock-links";
 import OrderLinker from "./OrderLinker";
+import ReviewProgress from "./ReviewProgress";
 import styles from "./LearnerExperience.module.css";
 
 interface Draft { accountId: string | null; orderId: string | null; reason: string; assumptions: string; risks: string; expectedOutcome: string; reflection: string; plan?: StrategyPlan; completeReview?: boolean }
@@ -88,6 +89,7 @@ export default function DecisionReflections({ journal = false }: { journal?: boo
           <button type="button" className={styles.secondary} disabled={busy} onClick={() => { setDraft(journal ? { ...empty, plan: { ...emptyPlan } } : empty); setEditing(null); }}>Clear draft</button></div>
       </form>
     </details>
+    {journal && loaded && !error && <ReviewProgress notes={items}/>}
     {!loaded && <p role="status">Loading reflections…</p>}
     {loaded && !items.length && <p>{journal ? "Your first idea starts here. You can save research without placing a trade." : "No saved reflections yet."}</p>}
     <ul className={styles.list}>{items.map(item => <li key={item.id}>

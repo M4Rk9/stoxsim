@@ -6,6 +6,7 @@ import BasketWorkspace, { type BasketDraft } from "./BasketWorkspace";
 import MarketData from "./MarketData";
 import OrderManagement, { PendingTicket } from "./OrderManagement";
 import Reports from "./Reports";
+import ExpiryPayoff from "../../components/ExpiryPayoff";
 import styles from "./derivatives.module.css";
 
 type Kind = "FUT" | "CE" | "PE";
@@ -304,6 +305,7 @@ export default function DerivativesPage() {
               <div><dt>Maximum loss for these lots</dt><dd>{preview.unlimitedLoss ? "Unbounded" : money(preview.maximumLoss)}</dd></div>
             </>}
           </dl>
+          <ExpiryPayoff kind={preview.contract.kind} action={preview.action} strike={preview.contract.strike} price={preview.price} quantity={preview.quantity}/>
           <p>Exchange quote: {stamp.format(new Date(preview.quoteAt))}. Estimates use ask for buys, bid for sells,
             or last trade if that side is unavailable, rounded to the contract tick. This does not reserve a price:
             the server checks a fresh quote, session, positions and funds again at execution. The fill can differ.</p>

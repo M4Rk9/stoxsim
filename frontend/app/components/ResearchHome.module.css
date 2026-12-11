@@ -25,3 +25,5 @@
 .lead p,.review p { font-size: 13px; line-height: 1.55; margin: 8px 0; }
 .actions { margin-top: 12px; gap: 12px; }
 .tools a { padding: 16px; }
+
+.weekly{grid-column:1/-1;padding:0 16px;min-width:0}.tools a:nth-child(4n){border-right:0}.tools a:nth-child(n+5){border-top:1px solid var(--line)}
