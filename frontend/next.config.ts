@@ -1,4 +1,5 @@
 import type { NextConfig } from "next";
+import covers from "./app/academy/covers.json";
 
 // This frontend talks to the Java API. No provider credentials belong here.
 const unexpectedPublicVariables = Object.keys(process.env).filter(
@@ -17,6 +18,8 @@ const nextConfig: NextConfig = {
   poweredByHeader: false,
   reactStrictMode: true,
   output: "standalone",
+  // Only the editorially reviewed image URLs are eligible for server optimization.
+  images: { remotePatterns: Object.values(covers).map(c => { const url = new URL(c.url); return { protocol: "https" as const, hostname: url.hostname, port: "", pathname: url.pathname, search: "" }; }), minimumCacheTTL: 86400 },
 };
 
 export default nextConfig;
