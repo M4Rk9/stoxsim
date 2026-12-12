@@ -7,6 +7,7 @@ import java.util.List;
 import java.util.UUID;
 import com.stoxsim.account.repository.VirtualAccountRepository;
 import com.stoxsim.portfolio.api.PortfolioPositionResponse.PricingStatus;
+import com.stoxsim.portfolio.api.PortfolioResponse;
 import com.stoxsim.portfolio.service.PortfolioValuationService;
 import com.stoxsim.subscription.repository.UserSubscriptionRepository;
 import org.springframework.http.HttpStatus;
@@ -24,6 +25,8 @@ public class ScenarioService {
         definition("selloff", "Market sell-off", List.of("-10", "-20", "-30"), "Cash cushions a uniform fall in equity prices."),
         definition("recovery", "Fall and partial recovery", List.of("-20", "-35", "-15", "0", "10"), "A positive ending return can hide a deep drawdown along the way."),
         definition("whipsaw", "Rally then reversal", List.of("15", "30", "5", "-10"), "Drawdown is measured from the highest portfolio value, not just the starting value."),
+        definition("liquidity-crisis", "Liquidity crisis (hypothetical)", List.of("-12", "-35", "-50", "-30"), "Inspired by systemic crises such as 2008. These invented shocks are not historical prices."),
+        definition("rapid-shock", "Rapid shock and recovery (hypothetical)", List.of("-15", "-35", "-20", "5", "15"), "Inspired by rapid sell-offs and recoveries such as 2020. This is not a historical replay."),
         definition("custom", "Custom price shock", List.of("-10"), "Explore a single uniform price move between -100% and +100%.")
     );
     private static Definition definition(String id, String title, List<String> shocks, String lesson) {
@@ -52,6 +55,48 @@ public class ScenarioService {
                 throw new ResponseStatusException(HttpStatus.CONFLICT, "This request ID already belongs to another scenario");
             return json.readValue((String)row.get("result_payload"), Result.class);
         }
+        var selected = resolveDefinition(request);
+        subscription.consumeScenarioCredit();
+        var portfolio = verifiedPortfolio(user, accountId);
+        var result = project(accountId, portfolio, selected);
+        db.update("INSERT INTO scenario_run(user_id,request_id,account_id,request_payload,result_payload) VALUES (?,?,?,?,?)", user, requestId, accountId, payload, json.writeValueAsString(result));
+        activity.record(user, com.stoxsim.analytics.service.ProductActivityEvent.Kind.SCENARIO_RUN);
+        return result;
+    }
+
+    public record ComparisonRequest(UUID requestId, Integer version, List<String> scenarioIds) {}
+    public record ComparisonResult(List<Result> results) {}
+
+    /** All results use exactly one valuation; one credit per scenario, atomically. */
+    @Transactional
+    public ComparisonResult compare(UUID user, UUID accountId, ComparisonRequest request) {
+        accounts.findOwnedById(user, accountId).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Account not found"));
+        var subscription = subscriptions.findByUserIdForUpdate(user).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Subscription not found"));
+        if (request == null || request.requestId() == null || request.version() == null || request.version() != 1
+            || request.scenarioIds() == null || request.scenarioIds().size() < 2 || request.scenarioIds().size() > 3
+            || request.scenarioIds().stream().anyMatch(id -> id == null || id.equals("custom"))
+            || new java.util.HashSet<>(request.scenarioIds()).size() != request.scenarioIds().size())
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Choose two or three distinct preset scenarios");
+        String payload = json.writeValueAsString(request);
+        var previous = db.queryForList("SELECT account_id, request_payload, result_payload FROM scenario_run WHERE user_id=? AND request_id=?", user, request.requestId());
+        if (!previous.isEmpty()) {
+            var row = previous.getFirst();
+            if (!accountId.equals(row.get("account_id")) || !payload.equals(row.get("request_payload")))
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "This request ID already belongs to another scenario");
+            return json.readValue((String)row.get("result_payload"), ComparisonResult.class);
+        }
+        var definitions = request.scenarioIds().stream()
+            .map(id -> resolveDefinition(new Request(id, request.version(), null, null, null, null))).toList();
+        for (var definition : definitions) subscription.consumeScenarioCredit();
+        var portfolio = verifiedPortfolio(user, accountId);
+        var result = new ComparisonResult(definitions.stream().map(def -> project(accountId, portfolio, def)).toList());
+        db.update("INSERT INTO scenario_run(user_id,request_id,account_id,request_payload,result_payload) VALUES (?,?,?,?,?)",
+            user, request.requestId(), accountId, payload, json.writeValueAsString(result));
+        activity.record(user, com.stoxsim.analytics.service.ProductActivityEvent.Kind.SCENARIO_RUN);
+        return result;
+    }
+
+    private Definition resolveDefinition(Request request) {
         if (request == null || request.version() == null || request.version() != 1)
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Choose a supported scenario version");
         var selected = CATALOG.stream().filter(s -> s.id().equals(request.scenarioId())).findFirst()
@@ -70,7 +115,10 @@ public class ScenarioService {
         } else if (request.customShockPercent() != null || request.customShocks() != null || request.title() != null) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Custom shocks apply only to the custom scenario");
         }
-        subscription.consumeScenarioCredit();
+        return selected;
+    }
+
+    private PortfolioResponse verifiedPortfolio(UUID user, UUID accountId) {
         var portfolio = valuation.valueForAccount(user, accountId);
         var now = clock.instant();
         boolean unpriced = portfolio.holdings().stream().anyMatch(p ->
@@ -79,6 +127,10 @@ public class ScenarioService {
             || p.priceTimestamp() == null || p.priceTimestamp().isAfter(now)
             || !portfolio.currency().equals(p.currency()) || p.currentPrice() == null || p.currentPrice().signum() <= 0);
         if (unpriced) throw new ResponseStatusException(HttpStatus.CONFLICT, "Reliable prices are unavailable for one or more holdings. Refresh prices before running a scenario.");
+        return portfolio;
+    }
+
+    private Result project(UUID accountId, PortfolioResponse portfolio, Definition selected) {
         var cash = portfolio.availableCash().add(portfolio.blockedCash());
         var invested = portfolio.holdings().stream().map(p -> p.marketValue()).reduce(BigDecimal.ZERO, BigDecimal::add);
         var projection = ScenarioMath.project(cash, invested, selected.shocks());
@@ -87,7 +139,7 @@ public class ScenarioService {
             var ending = ScenarioMath.stressed(p.marketValue(), finalShock);
             return new Position(p.symbol(), p.exchange(), p.quantity(), p.priceTimestamp(), p.currentPrice(), ScenarioMath.stressed(p.currentPrice(), finalShock), p.marketValue(), ending, ScenarioMath.money(ending.subtract(p.marketValue())));
         }).toList();
-        var result = new Result(accountId, portfolio.currency(), portfolio.valuedAt(), selected, ScenarioMath.money(cash), ScenarioMath.money(invested), projection.steps().getFirst().equity(), projection, positions, List.of(
+        return new Result(accountId, portfolio.currency(), portfolio.valuedAt(), selected, ScenarioMath.money(cash), ScenarioMath.money(invested), projection.steps().getFirst().equity(), projection, positions, List.of(
             "Synthetic educational inputs; not historical events, forecasts, probabilities or investment advice.",
             "Every holding receives the same cumulative price shock relative to its starting price. Steps have no calendar duration and are not compounded sequential returns.",
             "Quantities and available plus blocked cash stay fixed. Pending orders do not execute; no rebalancing, deposits or withdrawals occur.",
@@ -95,9 +147,6 @@ public class ScenarioService {
             "Starting marks may be last available closed-session quotes; each holding includes its quote timestamp. A new run can use different marks.",
             "Scenarios change no balance, holding, order, portfolio history or competition score."
         ));
-        db.update("INSERT INTO scenario_run(user_id,request_id,account_id,request_payload,result_payload) VALUES (?,?,?,?,?)", user, requestId, accountId, payload, json.writeValueAsString(result));
-        activity.record(user, com.stoxsim.analytics.service.ProductActivityEvent.Kind.SCENARIO_RUN);
-        return result;
     }
     public record Credits(String plan, int allowance, int remaining, Instant renewsAt) {}
     @Transactional(readOnly=true)

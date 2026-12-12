@@ -21,4 +21,8 @@ public class ScenarioController {
     @PostMapping("/accounts/{accountId}/scenarios") public ResponseEntity<?> run(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID accountId, @RequestBody ScenarioService.Request request) {
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(service.run(UUID.fromString(jwt.getSubject()), accountId, request));
     }
+    @PostMapping("/accounts/{accountId}/scenarios/compare")
+    public ResponseEntity<?> compare(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID accountId, @RequestBody ScenarioService.ComparisonRequest request) {
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(service.compare(UUID.fromString(jwt.getSubject()), accountId, request));
+    }
 }

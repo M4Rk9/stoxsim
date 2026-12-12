@@ -16,6 +16,9 @@ export default function ScenarioLab({ accountId }: { accountId: string }) {
   const [shocks, setShocks] = useState(["10", "25", "50"]);
   const [result, setResult] = useState<Result | null>(null);
   const [comparisons, setComparisons] = useState<Result[]>([]);
+  const [sharedRuns, setSharedRuns] = useState<Result[]>([]);
+  const [chosen, setChosen] = useState(["selloff", "recovery"]);
+  const comparisonSubmission = useRef<{signature: string; id: string} | null>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [reload, setReload] = useState(0);
@@ -24,7 +27,7 @@ export default function ScenarioLab({ accountId }: { accountId: string }) {
   const inFlight = useRef(false);
   useEffect(() => {
     let active = true;
-    setComparisons([]);
+    setComparisons([]); setSharedRuns([]); comparisonSubmission.current = null;
     Promise.all([authenticated<Definition[]>("scenarios"), authenticated<Credits>("scenarios/credits")]).then(([items, allowance]) => {
       if (!active) return;
       setCatalog(items); setCredits(allowance); setError("");
@@ -56,6 +59,27 @@ export default function ScenarioLab({ accountId }: { accountId: string }) {
       if (current === generation.current) setError(cause instanceof Error ? cause.message : "Unable to run the scenario. Try again.");
     } finally { inFlight.current = false; if (current === generation.current) setBusy(false); }
   }
+  async function comparePresets() {
+    if (inFlight.current || !credits || chosen.length < 2 || chosen.length > 3 || credits.remaining < chosen.length) return;
+    const signature = JSON.stringify(chosen);
+    if (comparisonSubmission.current?.signature !== signature) comparisonSubmission.current = { signature, id: crypto.randomUUID() };
+    const current = ++generation.current;
+    inFlight.current = true; setBusy(true); setError("");
+    try {
+      const response = await authenticated<{results: Result[]}>(`accounts/${accountId}/scenarios/compare`, {requestId: comparisonSubmission.current.id, version: 1, scenarioIds: chosen});
+      if (current !== generation.current) return;
+      setSharedRuns(response.results); comparisonSubmission.current = null;
+      setCredits(c => c ? {...c, remaining: Math.max(0, c.remaining - chosen.length)} : c);
+      const balance = await authenticated<Credits>("scenarios/credits");
+      if (current === generation.current) setCredits(balance);
+    } catch (cause) {
+      if (current === generation.current) setError(cause instanceof Error ? cause.message : "Unable to compare scenarios.");
+    } finally { inFlight.current = false; if (current === generation.current) setBusy(false); }
+  }
+  const sharedValues = sharedRuns.flatMap(r => r.projection.steps.map(s => s.equity));
+  const sharedMin = Math.min(...sharedValues), sharedMax = Math.max(...sharedValues);
+  const longest = Math.max(1, ...sharedRuns.map(r => r.projection.steps.length - 1));
+  const comparisonColors = ["#2563eb", "#b45309", "#0d9488"];
   const steps = result?.projection.steps ?? [];
   const values = steps.map(s => s.equity), min = Math.min(...values), max = Math.max(...values);
   const line = steps.map((s, i) => `${24 + i / Math.max(steps.length - 1, 1) * 652},${max === min ? 110 : 195 - (s.equity - min) / (max - min) * 165}`).join(" ");
@@ -95,6 +119,20 @@ export default function ScenarioLab({ accountId }: { accountId: string }) {
         </>}
       </div>
     </div>
+    <section className={growth.panel} aria-labelledby="same-baseline-heading">
+      <h2 id="same-baseline-heading">Compare scenarios on one portfolio snapshot</h2>
+      <p>Choose two or three presets. Every scenario uses identical cash, holdings and price marks; each costs one credit. These paths are hypothetical and their steps have no calendar duration.</p>
+      <fieldset disabled={busy}><legend>Scenario presets</legend>{catalog.filter(item => item.id !== "custom").map(item => <label key={item.id} style={{display:"block",marginBlock:8}}><input type="checkbox" checked={chosen.includes(item.id)} disabled={!chosen.includes(item.id) && chosen.length >= 3} onChange={e => {setChosen(values => e.target.checked ? [...values,item.id] : values.filter(id => id !== item.id));}}/> {item.title}</label>)}</fieldset>
+      <button type="button" className={growth.button} disabled={busy || !credits || chosen.length < 2 || chosen.length > 3 || credits.remaining < chosen.length || chosen.some(id => !catalog.some(item => item.id === id))} onClick={comparePresets}>{busy ? "Working…" : `Compare presets · ${chosen.length} credits`}</button>
+      {sharedRuns.length > 1 && <>
+        <p>Shared starting value: {sharedRuns[0].currency} {number(sharedRuns[0].startingEquity)} · Valuation {Number.isFinite(Date.parse(sharedRuns[0].valuedAt)) ? new Date(sharedRuns[0].valuedAt).toLocaleString() : "unavailable"}</p>
+        <svg className={styles.chart} viewBox="0 0 700 220" role="img" aria-label="Scenario equity paths on a shared starting portfolio">
+          {sharedRuns.map((r,i)=><g key={r.scenario.id}><polyline points={r.projection.steps.map(s=>`${24+s.step/longest*652},${sharedMin===sharedMax?110:195-(s.equity-sharedMin)/(sharedMax-sharedMin)*165}`).join(" ")} fill="none" stroke={comparisonColors[i]} strokeWidth="3" strokeDasharray={i===1?"8 4":i===2?"2 4":undefined}/>{r.projection.steps.map(s=><circle key={s.step} cx={24+s.step/longest*652} cy={sharedMin===sharedMax?110:195-(s.equity-sharedMin)/(sharedMax-sharedMin)*165} r="3" fill={comparisonColors[i]}><title>{r.scenario.title}, step {s.step}: {r.currency} {number(s.equity)}</title></circle>)}</g>)}
+        </svg>
+        <div className={styles.tableWrap}><table><thead><tr><th>Scenario</th><th>Final value</th><th>Return (%)</th><th>Drawdown (%)</th></tr></thead><tbody>{sharedRuns.map((r,i)=><tr key={r.scenario.id}><td><span aria-hidden="true" style={{color:comparisonColors[i]}}>● </span>{r.scenario.title}</td><td>{number(r.projection.steps.at(-1)?.equity??null)}</td><td>{number(r.projection.returnPercent)}</td><td>{number(r.projection.maximumDrawdownPercent)}</td></tr>)}</tbody></table></div>
+        <details><summary>Holding-level impacts</summary>{sharedRuns.map(r=><div key={r.scenario.id}><h3>{r.scenario.title}</h3>{r.positions.length?<div className={styles.tableWrap}><table><thead><tr><th>Holding</th><th>Starting value</th><th>Ending value</th><th>Change</th></tr></thead><tbody>{r.positions.map(p=><tr key={p.exchange+":"+p.symbol}><td>{p.exchange}:{p.symbol}</td><td>{number(p.startingValue)}</td><td>{number(p.endingValue)}</td><td>{number(p.change)}</td></tr>)}</tbody></table></div>:<p>Cash-only portfolio.</p>}</div>)}</details>
+      </>}
+    </section>
     {comparisons.length>1&&<section className={growth.panel} aria-label="Recent scenario comparisons"><h2>Compare recent runs</h2><p>Up to three runs from this session. Each uses its own portfolio snapshot; changes in holdings or prices may affect comparisons. No additional credits are consumed by this view.</p><div className={growth.grid}>{comparisons.map((run,index)=><article key={index} className={growth.card}><h3>{run.scenario.title}</h3><div className={growth.metric}><span>Hypothetical return</span><strong>{number(run.projection.returnPercent)}%</strong><span>Maximum drawdown {number(run.projection.maximumDrawdownPercent)}%</span><span>Starting value {run.currency==="USD"?"$":"₹"}{number(run.startingEquity)}</span><small>Snapshot {Number.isFinite(Date.parse(run.valuedAt))?new Date(run.valuedAt).toLocaleString():"unavailable"}</small></div></article>)}</div><button type="button" className={growth.button} onClick={()=>setComparisons([])}>Clear scenario comparisons</button></section>}
   </section>;
 }
