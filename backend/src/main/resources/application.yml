@@ -171,6 +171,8 @@ stoxsim:
   news:
     upstox-enabled: ${UPSTOX_NEWS_ENABLED:false}
     alpaca-enabled: ${ALPACA_NEWS_ENABLED:false}
+    cache-enabled: ${NEWS_CACHE_ENABLED:false}
+    requests-per-minute: ${NEWS_REQUESTS_PER_MINUTE:20}
   market-data:
     sec:
       user-agent: ${SEC_USER_AGENT:StoxSim/1.0 support.stoxsim@gmail.com}
