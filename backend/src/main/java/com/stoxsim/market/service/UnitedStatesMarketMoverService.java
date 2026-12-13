@@ -138,7 +138,8 @@ public class UnitedStatesMarketMoverService {
                     .filter(candidate -> candidate.changePercent().signum() < 0)
                     .sorted(byChange)
                     .limit(RESULT_LIMIT)
-                    .toList()
+                    .toList(),
+                MarketMoversResponse.Breadth.from(candidates, constituentSymbols.size())
             );
             cache.store(response);
             LOGGER.info(
@@ -184,8 +185,8 @@ public class UnitedStatesMarketMoverService {
         Quote quote,
         MarketDataStatus status
     ) {
-        if (quote == null
-            || quote.lastPrice() == null
+        if (quote == null || quote.simulated()
+            || quote.lastPrice() == null || quote.lastPrice().signum() <= 0
             || quote.previousClose() == null
             || quote.previousClose().signum() <= 0) {
             return null;
@@ -202,7 +203,7 @@ public class UnitedStatesMarketMoverService {
             money(change),
             percent,
             quote.volume(),
-            status,
+            marketData.status(instrument, quote),
             quote.exchangeTimestamp() == null
                 ? quote.receivedAt()
                 : quote.exchangeTimestamp()
@@ -233,7 +234,8 @@ public class UnitedStatesMarketMoverService {
                 .toList(),
             snapshot.losers().stream()
                 .map(mover -> withStatus(mover, currentStatus))
-                .toList()
+                .toList(),
+            snapshot.breadth()
         );
     }
 
@@ -250,7 +252,7 @@ public class UnitedStatesMarketMoverService {
             mover.change(),
             mover.changePercent(),
             mover.volume(),
-            status,
+            mover.dataStatus() == MarketDataStatus.STALE || mover.dataStatus() == MarketDataStatus.UNAVAILABLE ? mover.dataStatus() : status,
             mover.priceTimestamp()
         );
     }

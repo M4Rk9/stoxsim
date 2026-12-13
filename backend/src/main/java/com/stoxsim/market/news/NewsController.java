@@ -11,6 +11,10 @@ import com.stoxsim.market.domain.MarketRegion;
 public class NewsController {
     private final NewsService news;
     public NewsController(NewsService news) { this.news = news; }
+    @GetMapping("/news/{region}")
+    public ResponseEntity<NewsResponse> briefing(@PathVariable MarketRegion region) {
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(news.market(region));
+    }
     @GetMapping("/{region}/{exchange}/{symbol}/news")
     public ResponseEntity<NewsResponse> get(@PathVariable MarketRegion region,
         @PathVariable MarketExchange exchange, @PathVariable String symbol) {
