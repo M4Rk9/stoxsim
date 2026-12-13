@@ -7,6 +7,7 @@ import java.util.List;
 import java.util.UUID;
 import com.stoxsim.account.repository.VirtualAccountRepository;
 import com.stoxsim.portfolio.api.PortfolioPositionResponse.PricingStatus;
+import com.stoxsim.portfolio.api.PortfolioResponse;
 import com.stoxsim.portfolio.service.PortfolioValuationService;
 import com.stoxsim.subscription.repository.UserSubscriptionRepository;
 import org.springframework.http.HttpStatus;
@@ -24,6 +25,8 @@ public class ScenarioService {
         definition("selloff", "Market sell-off", List.of("-10", "-20", "-30"), "Cash cushions a uniform fall in equity prices."),
         definition("recovery", "Fall and partial recovery", List.of("-20", "-35", "-15", "0", "10"), "A positive ending return can hide a deep drawdown along the way."),
         definition("whipsaw", "Rally then reversal", List.of("15", "30", "5", "-10"), "Drawdown is measured from the highest portfolio value, not just the starting value."),
+        definition("liquidity-crisis", "Liquidity crisis (hypothetical)", List.of("-12", "-35", "-50", "-30"), "Inspired by systemic crises such as 2008. These invented shocks are not historical prices."),
+        definition("rapid-shock", "Rapid shock and recovery (hypothetical)", List.of("-15", "-35", "-20", "5", "15"), "Inspired by rapid sell-offs and recoveries such as 2020. This is not a historical replay."),
         definition("liquidity-freeze", "Liquidity freeze (hypothetical)", List.of("-8", "-25", "-45", "-20", "-5"), "A constructed stress path inspired by liquidity-crisis discussions, including 2008. These percentages are invented scenario inputs, not measured historical returns."),
         definition("sudden-stop", "Sudden stop and rebound (hypothetical)", List.of("-12", "-30", "-18", "0", "12"), "A constructed shock-and-recovery path inspired by pandemic-era uncertainty. Not a replay, calibrated model or forecast."),
         definition("custom", "Custom price shock", List.of("-10"), "Explore a single uniform price move between -100% and +100%.")
@@ -56,7 +59,7 @@ public class ScenarioService {
         }
         var selected = select(request);
         subscription.consumeScenarioCredit();
-        var portfolio = valuation.valueForAccount(user, accountId);
+        var portfolio = verifiedPortfolio(user, accountId);
         var result = project(accountId, portfolio, selected);
         db.update("INSERT INTO scenario_run(user_id,request_id,account_id,request_payload,result_payload) VALUES (?,?,?,?,?)", user, requestId, accountId, payload, json.writeValueAsString(result));
         activity.record(user, com.stoxsim.analytics.service.ProductActivityEvent.Kind.SCENARIO_RUN);
@@ -84,7 +87,8 @@ public class ScenarioService {
         return selected;
     }
 
-    private Result project(UUID accountId, com.stoxsim.portfolio.api.PortfolioResponse portfolio, Definition selected) {
+    private PortfolioResponse verifiedPortfolio(UUID user, UUID accountId) {
+        var portfolio = valuation.valueForAccount(user, accountId);
         var now = clock.instant();
         boolean unpriced = portfolio.holdings().stream().anyMatch(p ->
             !"EXTERNAL".equals(p.pricingSource())
@@ -92,6 +96,10 @@ public class ScenarioService {
             || p.priceTimestamp() == null || p.priceTimestamp().isAfter(now)
             || !portfolio.currency().equals(p.currency()) || p.currentPrice() == null || p.currentPrice().signum() <= 0);
         if (unpriced) throw new ResponseStatusException(HttpStatus.CONFLICT, "Reliable prices are unavailable for one or more holdings. Refresh prices before running a scenario.");
+        return portfolio;
+    }
+
+    private Result project(UUID accountId, PortfolioResponse portfolio, Definition selected) {
         var cash = portfolio.availableCash().add(portfolio.blockedCash());
         var invested = portfolio.holdings().stream().map(p -> p.marketValue()).reduce(BigDecimal.ZERO, BigDecimal::add);
         var projection = ScenarioMath.project(cash, invested, selected.shocks());
@@ -135,7 +143,7 @@ public class ScenarioService {
         if (definitions.stream().distinct().count() != definitions.size())
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Choose distinct scenarios");
         for (int i = 0; i < definitions.size(); i++) subscription.consumeScenarioCredit();
-        var portfolio = valuation.valueForAccount(user, accountId);
+        var portfolio = verifiedPortfolio(user, accountId);
         var results = definitions.stream().map(s -> project(accountId, portfolio, s)).toList();
         var result = new Comparison(request.requestId(), accountId, portfolio.valuedAt(), portfolio.currency(), results.size(), results);
         db.update("INSERT INTO scenario_run(user_id,request_id,account_id,request_payload,result_payload) VALUES (?,?,?,?,?)", user, request.requestId(), accountId, payload, json.writeValueAsString(result));

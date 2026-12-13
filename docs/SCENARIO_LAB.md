@@ -67,3 +67,7 @@ Existing paid US portfolios are provisioned once on account load, protected by t
 subscription lock and existing unique region/plan/slot index. Competition accounts
 remain separate. The current test-billing restrictions remain in force; this change
 does not enable live billing.
+
+
+## Shared-baseline comparisons (G4.1)
+POST `/api/v1/accounts/{accountId}/scenarios/compare` accepts `requestId` (UUID), `version: 1` and two or three distinct preset `scenarioIds`. It validates ownership, reserves one credit per preset in the existing transaction, obtains exactly one verified valuation, and persists the combined result in the existing owner-scoped scenario_run table. Replay the same request ID and payload to recover the result without spending again; changed payloads conflict. Any failed validation or insufficient balance rolls back the entire batch. No account balances or holdings change. The web view plots the same starting equity on a shared axis and provides accessible numerical summaries and holding impacts. New crisis-inspired presets are illustrative shocks, not measured historical price paths. Custom scenarios still use the existing single-run interface. Android retains its existing single-run contract.
