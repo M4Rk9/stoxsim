@@ -18,8 +18,8 @@ const nextConfig: NextConfig = {
   poweredByHeader: false,
   reactStrictMode: true,
   output: "standalone",
-  // Only the editorially reviewed image URLs are eligible for server optimization.
-  images: { remotePatterns: Object.values(covers).map(c => { const url = new URL(c.url); return { protocol: "https" as const, hostname: url.hostname, port: "", pathname: url.pathname, search: "" }; }), minimumCacheTTL: 86400 },
+  // Reviewed Academy URLs and explicit news-provider hosts; news image permission is enforced by the API.
+  images: { remotePatterns: [...Object.values(covers).map(c => { const url = new URL(c.url); return { protocol: "https" as const, hostname: url.hostname, port: "", pathname: url.pathname, search: "" }; }), {protocol:"https",hostname:"assets.upstox.com",port:"",pathname:"/content/assets/images/news/**",search:""}, {protocol:"https",hostname:"cdn.benzinga.com",port:"",pathname:"/**",search:""}], minimumCacheTTL: 300 },
 };
 
 export default nextConfig;

@@ -109,6 +109,14 @@ public class AlpacaRestClient {
             .retrieve().body(JsonNode.class);
     }
 
+    public JsonNode getMarketNews(java.time.Instant since) {
+        requirePublicServing();
+        return newsClient.get().uri(uri -> uri.path("/v1beta1/news")
+            .queryParam("start", since.toString()).queryParam("limit", 30)
+            .queryParam("include_content", false).queryParam("sort", "desc").build())
+            .retrieve().body(JsonNode.class);
+    }
+
     public JsonNode getMovers(int top) {
         requirePublicServing();
         try {

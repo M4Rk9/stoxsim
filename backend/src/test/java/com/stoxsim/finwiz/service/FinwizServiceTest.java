@@ -338,6 +338,28 @@ class FinwizServiceTest {
         assertThat(response.answer()).doesNotContain("Private reasoning");
     }
 
+    @Test
+    void newsExplanationUsesOnlyApprovedHeadlineEvidenceAndExistingQuota() throws IOException {
+        var calls=new AtomicInteger();var body=new AtomicReference<String>();
+        server=HttpServer.create(new InetSocketAddress("127.0.0.1",0),0);
+        mockReply("/v1beta/models/gemini-3.6-flash:generateContent",200,
+            "{\"candidates\":[{\"content\":{\"parts\":[{\"text\":\"Reported headline: the source reports quarterly revenue. Possible interpretation: compare the report with expectations. What remains unknown: the headline does not establish profitability.\"}]},\"finishReason\":\"STOP\"}]}",calls,body);
+        server.start();
+        var properties=new FinwizProperties();properties.setApiKey("synthetic-test-key");properties.setGeminiFreeCapacityConfirmed(true);
+        properties.setBaseUrl("http://127.0.0.1:"+server.getAddress().getPort());
+        var article=new com.stoxsim.market.news.NewsResponse.Article("Example reports quarterly revenue","example.test","https://example.test/report",Instant.parse("2026-12-12T10:00:00Z"));
+        var requestId=java.util.UUID.randomUUID();
+        when(budget.reserveRequest(USER,FinwizDepth.BASIC,requestId)).thenReturn(new FinwizUsageBudget.RequestReservation(requestId,USER,java.time.LocalDate.now(java.time.ZoneOffset.UTC)));
+        var response=new FinwizService(properties,contexts,new SimpleMeterRegistry(),access,budget,spend,knowledge,research).explainNews(USER,article,requestId);
+        assertThat(response.answerKind()).isEqualTo("news");
+        assertThat(response.sources()).hasSize(1);
+        assertThat(response.sources().getFirst().url()).isEqualTo(article.url());
+        assertThat(body.get()).contains(article.headline(),"Only the headline is available","What remains unknown","BASIC").doesNotContain(article.url());
+        assertThat(calls.get()).isEqualTo(1);
+        org.mockito.Mockito.verifyNoInteractions(contexts);
+        org.mockito.Mockito.verify(budget).reserveRequest(USER,FinwizDepth.BASIC,requestId);
+    }
+
     private FinwizProperties providerReturning(String payload, AtomicInteger calls) throws IOException {
         server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
         server.createContext("/v1beta/models/gemini-3.6-flash:generateContent", exchange -> {

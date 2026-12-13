@@ -1,0 +1,21 @@
+"use client";
+import {useState} from "react";
+import {stockHref} from "../lib/stock-links";
+import styles from "./Growth.module.css";
+export type Breadth={advancing:number;declining:number;unchanged:number;covered:number;expected:number;oldestQuote:string|null;newestQuote:string|null};
+type Mover={symbol:string;exchange:string;changePercent?:number|null;dataStatus:string;priceTimestamp?:string};
+type Index={code:string;label:string;changePercent?:number|null;dataStatus:string;exchangeTimestamp?:string};
+const fmt=(n:number)=>n.toLocaleString("en-IN",{maximumFractionDigits:2});
+export default function MarketVisuals({movers,indices,breadth,universe,status}:{movers:Mover[];indices:Index[];breadth?:Breadth|null;universe:string;status:string}){
+ const [direction,setDirection]=useState("all");
+ const items=Array.from(new Map(movers.map(m=>[`${m.exchange}:${m.symbol}`,m])).values()).filter(m=>typeof m.changePercent==="number"&&Number.isFinite(m.changePercent)&&(direction==="all"||(direction==="up"?m.changePercent>0:m.changePercent<0)));
+ const comparisons=indices.filter(q=>q.code!=="INDIA_VIX"&&typeof q.changePercent==="number"&&Number.isFinite(q.changePercent));
+ const max=Math.max(1,...comparisons.map(q=>Math.abs(q.changePercent!)));
+ return <section aria-label="Market movement visuals"><h3>Compare benchmark changes</h3><p className={styles.muted}>Percentage change from each benchmark’s previous close. Different currencies, weights and quote times; this is not a normalized investment return. Indian bank, financial-services and IT indices are sector benchmarks where available.</p>
+ {comparisons.length?<div>{comparisons.map(q=><div key={q.code} style={{margin:"12px 0"}}><span>{q.label}: {fmt(q.changePercent!)}% · {q.dataStatus}</span><svg viewBox="0 0 600 18" role="img" aria-label={`${q.label}: ${fmt(q.changePercent!)} percent`} className={styles.chart}><line x1="300" x2="300" y1="0" y2="18" stroke="currentColor"/><rect x={q.changePercent!<0?300-Math.abs(q.changePercent!)/max*290:300} y="3" width={Math.abs(q.changePercent!)/max*290} height="12" fill={q.changePercent!>=0?"#16865c":"#be4850"}/></svg></div>)}</div>:<p>No comparable benchmark changes available.</p>}
+ <h3>Tracked-universe breadth</h3>{breadth&&breadth.covered>0?<><p>{breadth.advancing} advancing · {breadth.declining} declining · {breadth.unchanged} unchanged. Coverage {breadth.covered}/{breadth.expected} tracked {universe} listings · snapshot status {status}.</p><div className={styles.track} aria-hidden="true"><span className={styles.positive} style={{width:`${breadth.advancing/breadth.covered*100}%`}}/><span className={styles.negative} style={{width:`${breadth.declining/breadth.covered*100}%`}}/><span className={styles.neutral} style={{width:`${breadth.unchanged/breadth.covered*100}%`}}/></div><p className={styles.muted}>Counts use the full usable quote sample before selecting top movers. Missing listings are excluded. This is not exchange-wide breadth; cached or closed-session data may refer to earlier observations. Quote range: {breadth.oldestQuote?new Date(breadth.oldestQuote).toLocaleString():"unavailable"} — {breadth.newestQuote?new Date(breadth.newestQuote).toLocaleString():"unavailable"}.</p></>:<p>Breadth is unavailable until a verified universe snapshot is collected.</p>}
+ <h3>Selected-mover heatmap</h3><p className={styles.muted}>Equal-sized tiles show only the returned top movers, not market-cap weights or sector returns. Each tile links to company research.</p>
+ <div className={styles.controls}><label>Heatmap direction<select value={direction} onChange={e=>setDirection(e.target.value)}><option value="all">All movers</option><option value="up">Gainers</option><option value="down">Losers</option></select></label></div>
+ <div className={styles.grid}>{items.map(m=><a className={styles.card} style={{borderInlineStart:`5px solid ${m.changePercent!>=0?"#16865c":"#be4850"}`}} key={m.exchange+m.symbol} href={stockHref(m.exchange,m.symbol)}><strong>{m.symbol}</strong> · {m.exchange}<p>{m.changePercent!>0?"+":""}{fmt(m.changePercent!)}%</p><small>{m.dataStatus} · {m.priceTimestamp?new Date(m.priceTimestamp).toLocaleString():"Time unavailable"}</small></a>)}</div>{!items.length&&<p>No matching movers available.</p>}
+ </section>;
+}
