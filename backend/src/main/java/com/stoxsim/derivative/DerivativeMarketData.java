@@ -42,7 +42,8 @@ public class DerivativeMarketData {
         candles.getRange(underlying ? c.underlyingKey() : c.providerKey(), unit, count, from, to);
     var ordered = new TreeMap<Instant, Candle>();
     for (var bar : rows) {
-      if (bar.open() == null
+      if (bar == null || bar.timestamp() == null || (bar.volume() != null && bar.volume() < 0)
+          || bar.open() == null
           || bar.high() == null
           || bar.low() == null
           || bar.close() == null

@@ -169,6 +169,9 @@ stoxsim:
       tokens-per-day: ${FINWIZ_PAID_TOKENS_PER_DAY:0}
       daily-attempts: ${FINWIZ_PAID_DAILY_ATTEMPTS:0}
   news:
+    upstox-images-enabled: ${UPSTOX_NEWS_IMAGES_ENABLED:false}
+    alpaca-images-enabled: ${ALPACA_NEWS_IMAGES_ENABLED:false}
+    ai-processing-enabled: ${NEWS_AI_PROCESSING_ENABLED:false}
     upstox-enabled: ${UPSTOX_NEWS_ENABLED:false}
     alpaca-enabled: ${ALPACA_NEWS_ENABLED:false}
     cache-enabled: ${NEWS_CACHE_ENABLED:false}

@@ -133,30 +133,37 @@ class ScenarioLabIntegrationTest {
     }
 
     org.springframework.test.web.servlet.ResultActions compare(String body) throws Exception {
-        return mvc.perform(post("/api/v1/accounts/"+account+"/scenarios/compare")
-            .with(jwt().jwt(j->j.subject(user.toString()))).contentType(MediaType.APPLICATION_JSON).content(body));
+        return mvc.perform(post("/api/v1/accounts/"+account+"/scenarios/compare").with(jwt().jwt(j->j.subject(user.toString()))).contentType(MediaType.APPLICATION_JSON).content(body));
     }
-    @Test void comparisonUsesOneSnapshotAndRetriesSpendNoExtraCredits() throws Exception {
-        String body="{\"requestId\":\""+UUID.randomUUID()+"\",\"version\":1,\"scenarioIds\":[\"selloff\",\"recovery\"]}";
-        var before=balances();
+    String comparison(UUID id) {
+        return "{\"requestId\":\""+id+"\",\"scenarios\":[{\"scenarioId\":\"selloff\",\"version\":1},{\"scenarioId\":\"recovery\",\"version\":1}]}";
+    }
+    @Test void comparisonUsesOneValuationAndReplaysWithoutSpendingAgain() throws Exception {
+        clearInvocations(valuation);var before=balances();String body=comparison(UUID.randomUUID());
         var first=compare(body).andExpect(status().isOk()).andExpect(header().string("Cache-Control","no-store"))
-            .andExpect(jsonPath("$.results[0].startingEquity").value(1000))
-            .andExpect(jsonPath("$.results[1].startingEquity").value(1000))
-            .andExpect(jsonPath("$.results[0].projection.returnPercent").value(-24))
-            .andExpect(jsonPath("$.results[1].projection.returnPercent").value(8))
-            .andReturn().getResponse().getContentAsString();
+            .andExpect(jsonPath("$.creditsUsed").value(2)).andExpect(jsonPath("$.results[0].startingEquity").value(1000))
+            .andExpect(jsonPath("$.results[1].startingEquity").value(1000)).andReturn().getResponse().getContentAsString();
         assertThat(compare(body).andExpect(status().isOk()).andReturn().getResponse().getContentAsString()).isEqualTo(first);
         verify(valuation,times(1)).valueForAccount(user,account);
         assertThat(db.queryForObject("SELECT scenario_paid_used FROM user_subscription WHERE user_id=?",Integer.class,user)).isEqualTo(2);
-        compare(body.replace("recovery","whipsaw")).andExpect(status().isConflict());
         assertThat(balances()).isEqualTo(before);
+        compare(body.replace("recovery","whipsaw")).andExpect(status().isConflict());
     }
-    @Test void comparisonInsufficientCreditsRollsBackEntireBatch() throws Exception {
-        db.update("UPDATE user_subscription SET plan='FREE' WHERE user_id=?",user);
-        String body="{\"requestId\":\""+UUID.randomUUID()+"\",\"version\":1,\"scenarioIds\":[\"selloff\",\"recovery\",\"whipsaw\"]}";
-        compare(body).andExpect(status().isForbidden());
+    @Test void insufficientCreditsOrBadMarksRollBackTheWholeComparison() throws Exception {
+        db.update("UPDATE user_subscription SET plan='FREE',scenario_free_used=1 WHERE user_id=?",user);
+        compare(comparison(UUID.randomUUID())).andExpect(status().isForbidden());
+        assertThat(db.queryForObject("SELECT scenario_free_used FROM user_subscription WHERE user_id=?",Integer.class,user)).isEqualTo(1);
+        db.update("UPDATE user_subscription SET scenario_free_used=0 WHERE user_id=?",user);
+        mockPortfolio("INR",PortfolioPositionResponse.PricingStatus.STALE,MARK);
+        compare(comparison(UUID.randomUUID())).andExpect(status().isConflict());
         assertThat(db.queryForObject("SELECT scenario_free_used FROM user_subscription WHERE user_id=?",Integer.class,user)).isZero();
-        assertThat(db.queryForObject("SELECT count(*) FROM scenario_run WHERE user_id=?",Integer.class,user)).isZero();
-        assertThat(journey.state(user).scenarioRun()).isFalse();
+        assertThat(db.queryForObject("SELECT count(*) FROM scenario_run",Integer.class)).isZero();
+    }
+    @Test void comparisonOwnershipAndInputBoundsAreEnforced() throws Exception {
+        mvc.perform(post("/api/v1/accounts/"+account+"/scenarios/compare").contentType(MediaType.APPLICATION_JSON).content(comparison(UUID.randomUUID()))).andExpect(status().isUnauthorized());
+        mvc.perform(post("/api/v1/accounts/"+account+"/scenarios/compare").with(jwt().jwt(j->j.subject(UUID.randomUUID().toString()))).contentType(MediaType.APPLICATION_JSON).content(comparison(UUID.randomUUID()))).andExpect(status().isNotFound());
+        compare("{}").andExpect(status().isBadRequest());
+        compare(comparison(UUID.randomUUID()).replace("recovery","selloff")).andExpect(status().isBadRequest());
+        assertThat(db.queryForObject("SELECT scenario_paid_used FROM user_subscription WHERE user_id=?",Integer.class,user)).isZero();
     }
 }

@@ -59,4 +59,49 @@ class NewsServiceTest {
         verify(upstox,times(1)).get("NSE_EQ|TEST");
         verifyNoInteractions(alpaca);
     }
+
+    @Test void marketNewsRespectsPermissionsCachesAndNeverCrossesProviders() {
+        var repo=mock(TradableInstrumentRepository.class);
+        var upstox=mock(UpstoxNewsClient.class); var alpaca=mock(AlpacaRestClient.class);
+        var properties=new NewsProperties();
+        var service=new NewsService(repo,properties,upstox,alpaca);
+        assertThat(service.market(MarketRegion.INDIA).status()).isEqualTo(NewsResponse.Status.DISABLED);
+        assertThat(service.market(MarketRegion.UNITED_STATES).status()).isEqualTo(NewsResponse.Status.DISABLED);
+        verifyNoInteractions(repo,upstox,alpaca);
+        properties.setAlpacaEnabled(true);
+        when(alpaca.getMarketNews(any())).thenReturn(new tools.jackson.databind.ObjectMapper().readTree("{\"news\":[]}"));
+        assertThat(service.market(MarketRegion.UNITED_STATES).status()).isEqualTo(NewsResponse.Status.EMPTY);
+        service.market(MarketRegion.UNITED_STATES);
+        verify(alpaca,times(1)).getMarketNews(any());
+        verifyNoInteractions(repo,upstox);
+    }
+    @Test void indiaBasketDeduplicatesAcrossListingsAndReportsCoverage() {
+        var repo=mock(TradableInstrumentRepository.class);
+        var upstox=mock(UpstoxNewsClient.class); var alpaca=mock(AlpacaRestClient.class);
+        for(String symbol:java.util.List.of("TCS","INFY")) {
+            var instrument=mock(TradableInstrument.class);
+            when(instrument.getInstrumentKey()).thenReturn("NSE_EQ|"+symbol);
+            when(repo.findByMarketRegionAndExchangeAndTradingSymbolIgnoreCaseAndActiveTrue(MarketRegion.INDIA,MarketExchange.NSE,symbol)).thenReturn(Optional.of(instrument));
+        }
+        long published=java.time.Instant.now().minusSeconds(60).toEpochMilli();
+        var mapper=new tools.jackson.databind.ObjectMapper();
+        var root=mapper.createObjectNode();var data=root.putObject("data");
+        for(String symbol:java.util.List.of("TCS","INFY")) data.putArray("NSE_EQ|"+symbol).addObject()
+            .put("heading","Example sector report").put("article_link","https://example.com/report?utm_source="+symbol).put("published_time",published);
+        when(upstox.get("NSE_EQ|TCS,NSE_EQ|INFY")).thenReturn(root);
+        var properties=new NewsProperties();properties.setUpstoxEnabled(true);
+        var response=new NewsService(repo,properties,upstox,alpaca).market(MarketRegion.INDIA);
+        assertThat(response.status()).isEqualTo(NewsResponse.Status.AVAILABLE);
+        assertThat(response.articles()).hasSize(1);
+        assertThat(response.message()).contains("Selected NSE-company","Not all-market");
+        verifyNoInteractions(alpaca);
+    }
+    @Test void malformedBriefingIsUnavailableRatherThanAnEmptyNewsDay() {
+        var repo=mock(TradableInstrumentRepository.class);
+        var upstox=mock(UpstoxNewsClient.class);var alpaca=mock(AlpacaRestClient.class);
+        var properties=new NewsProperties();properties.setAlpacaEnabled(true);
+        when(alpaca.getMarketNews(any())).thenReturn(new tools.jackson.databind.ObjectMapper().createObjectNode());
+        assertThat(new NewsService(repo,properties,upstox,alpaca).market(MarketRegion.UNITED_STATES).status()).isEqualTo(NewsResponse.Status.UNAVAILABLE);
+        verifyNoInteractions(upstox);
+    }
 }

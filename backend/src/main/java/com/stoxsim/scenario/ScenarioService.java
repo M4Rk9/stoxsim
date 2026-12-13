@@ -27,6 +27,8 @@ public class ScenarioService {
         definition("whipsaw", "Rally then reversal", List.of("15", "30", "5", "-10"), "Drawdown is measured from the highest portfolio value, not just the starting value."),
         definition("liquidity-crisis", "Liquidity crisis (hypothetical)", List.of("-12", "-35", "-50", "-30"), "Inspired by systemic crises such as 2008. These invented shocks are not historical prices."),
         definition("rapid-shock", "Rapid shock and recovery (hypothetical)", List.of("-15", "-35", "-20", "5", "15"), "Inspired by rapid sell-offs and recoveries such as 2020. This is not a historical replay."),
+        definition("liquidity-freeze", "Liquidity freeze (hypothetical)", List.of("-8", "-25", "-45", "-20", "-5"), "A constructed stress path inspired by liquidity-crisis discussions, including 2008. These percentages are invented scenario inputs, not measured historical returns."),
+        definition("sudden-stop", "Sudden stop and rebound (hypothetical)", List.of("-12", "-30", "-18", "0", "12"), "A constructed shock-and-recovery path inspired by pandemic-era uncertainty. Not a replay, calibrated model or forecast."),
         definition("custom", "Custom price shock", List.of("-10"), "Explore a single uniform price move between -100% and +100%.")
     );
     private static Definition definition(String id, String title, List<String> shocks, String lesson) {
@@ -55,7 +57,7 @@ public class ScenarioService {
                 throw new ResponseStatusException(HttpStatus.CONFLICT, "This request ID already belongs to another scenario");
             return json.readValue((String)row.get("result_payload"), Result.class);
         }
-        var selected = resolveDefinition(request);
+        var selected = select(request);
         subscription.consumeScenarioCredit();
         var portfolio = verifiedPortfolio(user, accountId);
         var result = project(accountId, portfolio, selected);
@@ -63,40 +65,7 @@ public class ScenarioService {
         activity.record(user, com.stoxsim.analytics.service.ProductActivityEvent.Kind.SCENARIO_RUN);
         return result;
     }
-
-    public record ComparisonRequest(UUID requestId, Integer version, List<String> scenarioIds) {}
-    public record ComparisonResult(List<Result> results) {}
-
-    /** All results use exactly one valuation; one credit per scenario, atomically. */
-    @Transactional
-    public ComparisonResult compare(UUID user, UUID accountId, ComparisonRequest request) {
-        accounts.findOwnedById(user, accountId).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Account not found"));
-        var subscription = subscriptions.findByUserIdForUpdate(user).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Subscription not found"));
-        if (request == null || request.requestId() == null || request.version() == null || request.version() != 1
-            || request.scenarioIds() == null || request.scenarioIds().size() < 2 || request.scenarioIds().size() > 3
-            || request.scenarioIds().stream().anyMatch(id -> id == null || id.equals("custom"))
-            || new java.util.HashSet<>(request.scenarioIds()).size() != request.scenarioIds().size())
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Choose two or three distinct preset scenarios");
-        String payload = json.writeValueAsString(request);
-        var previous = db.queryForList("SELECT account_id, request_payload, result_payload FROM scenario_run WHERE user_id=? AND request_id=?", user, request.requestId());
-        if (!previous.isEmpty()) {
-            var row = previous.getFirst();
-            if (!accountId.equals(row.get("account_id")) || !payload.equals(row.get("request_payload")))
-                throw new ResponseStatusException(HttpStatus.CONFLICT, "This request ID already belongs to another scenario");
-            return json.readValue((String)row.get("result_payload"), ComparisonResult.class);
-        }
-        var definitions = request.scenarioIds().stream()
-            .map(id -> resolveDefinition(new Request(id, request.version(), null, null, null, null))).toList();
-        for (var definition : definitions) subscription.consumeScenarioCredit();
-        var portfolio = verifiedPortfolio(user, accountId);
-        var result = new ComparisonResult(definitions.stream().map(def -> project(accountId, portfolio, def)).toList());
-        db.update("INSERT INTO scenario_run(user_id,request_id,account_id,request_payload,result_payload) VALUES (?,?,?,?,?)",
-            user, request.requestId(), accountId, payload, json.writeValueAsString(result));
-        activity.record(user, com.stoxsim.analytics.service.ProductActivityEvent.Kind.SCENARIO_RUN);
-        return result;
-    }
-
-    private Definition resolveDefinition(Request request) {
+    private Definition select(Request request) {
         if (request == null || request.version() == null || request.version() != 1)
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Choose a supported scenario version");
         var selected = CATALOG.stream().filter(s -> s.id().equals(request.scenarioId())).findFirst()
@@ -148,6 +117,40 @@ public class ScenarioService {
             "Scenarios change no balance, holding, order, portfolio history or competition score."
         ));
     }
+
+    public record ComparisonRequest(UUID requestId, List<Request> scenarios) {}
+    public record Comparison(UUID requestId, UUID accountId, Instant valuedAt, String currency, int creditsUsed, List<Result> results) {}
+
+    /** One transaction and one valuation: retries cannot spend twice or mix snapshots. */
+    @Transactional(isolation = org.springframework.transaction.annotation.Isolation.REPEATABLE_READ)
+    public Comparison compare(UUID user, UUID accountId, ComparisonRequest request) {
+        accounts.findOwnedById(user, accountId).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Account not found"));
+        var subscription = subscriptions.findByUserIdForUpdate(user).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Subscription not found"));
+        if (request == null || request.requestId() == null || request.scenarios() == null
+            || request.scenarios().size() < 2 || request.scenarios().size() > 4)
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Compare 2–4 scenarios with a request ID");
+        if (request.scenarios().stream().anyMatch(s -> s == null || s.requestId() != null))
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Use one request ID for the comparison");
+        String payload = "comparison-v1:" + json.writeValueAsString(request);
+        var previous = db.queryForList("SELECT account_id, request_payload, result_payload FROM scenario_run WHERE user_id=? AND request_id=?", user, request.requestId());
+        if (!previous.isEmpty()) {
+            var row = previous.getFirst();
+            if (!accountId.equals(row.get("account_id")) || !payload.equals(row.get("request_payload")))
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "This request ID already belongs to another scenario");
+            return json.readValue((String) row.get("result_payload"), Comparison.class);
+        }
+        var definitions = request.scenarios().stream().map(this::select).toList();
+        if (definitions.stream().distinct().count() != definitions.size())
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Choose distinct scenarios");
+        for (int i = 0; i < definitions.size(); i++) subscription.consumeScenarioCredit();
+        var portfolio = verifiedPortfolio(user, accountId);
+        var results = definitions.stream().map(s -> project(accountId, portfolio, s)).toList();
+        var result = new Comparison(request.requestId(), accountId, portfolio.valuedAt(), portfolio.currency(), results.size(), results);
+        db.update("INSERT INTO scenario_run(user_id,request_id,account_id,request_payload,result_payload) VALUES (?,?,?,?,?)", user, request.requestId(), accountId, payload, json.writeValueAsString(result));
+        activity.record(user, com.stoxsim.analytics.service.ProductActivityEvent.Kind.SCENARIO_RUN);
+        return result;
+    }
+
     public record Credits(String plan, int allowance, int remaining, Instant renewsAt) {}
     @Transactional(readOnly=true)
     public Credits credits(UUID user) {

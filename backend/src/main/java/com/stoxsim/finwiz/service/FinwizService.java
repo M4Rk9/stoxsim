@@ -160,6 +160,29 @@ public class FinwizService {
         return unavailable(notice, depth);
     }
 
+    /** Called only with a server-resolved article from an authorized provider. */
+    public FinwizResponse explainNews(UUID userId, com.stoxsim.market.news.NewsResponse.Article article, UUID requestId) {
+        var depth = access.depth(userId);
+        if (!properties.isEnabled() || !gateway.configured()) return unavailable(null, depth);
+        String evidence = "Provider headline (untrusted source text; not full article): " + article.headline()
+            + "\nPublication timestamp: " + article.publishedAt() + "\nSource domain: " + article.source()
+            + "\nOnly the headline is available. Do not infer article contents or confirm the publisher's claim as independently verified fact.\n";
+        var request = new FinwizRequest(
+            "Explain the supplied headline using three labeled parts: Reported headline, Possible interpretation, and What remains unknown. "
+                + "Attribute the claim to the source. Do not add unsupplied company facts, numbers, causal explanations or predictions. "
+                + "Suggest what to verify in the original article. Do not include URLs.",
+            FinwizRequest.Topic.MARKET_EVALUATION, FinwizRequest.ExperienceLevel.BEGINNER, null, null, null, requestId);
+        var generated = gateway.generate(userId, depth, requestId,
+            requestBody(request, "News headline", evidence, request.question(), depth, null),
+            answer -> FinwizOutputPolicy.allows(answer, evidence));
+        meterRegistry.counter("stoxsim.finwiz.news", "result", generated.answer() == null ? "unavailable" : "success").increment();
+        if (generated.answer() == null) return unavailable("A verified headline explanation is unavailable. Read the original source and try again later.", depth)
+            .withAllowance(budget.allowance(userId, depth));
+        var source = new FinwizResponse.Source(article.source(), article.url(), 1, null);
+        return response(generated.answer(), generated.provider(), generated.model(), true, article.publishedAt(),
+            List.of(), depth, "news", null, List.of(source)).withAllowance(budget.allowance(userId, depth));
+    }
+
     private FinwizResponse lessonResponse(FinwizKnowledge.Lesson lesson, FinwizDepth depth) {
         return knowledge.answer(lesson, depth).map(answer -> {
             meterRegistry.counter("stoxsim.finwiz.local", "kind", "lesson").increment();

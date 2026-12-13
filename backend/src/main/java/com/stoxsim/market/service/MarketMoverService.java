@@ -172,7 +172,8 @@ public class MarketMoverService {
             Instant.now(),
             status,
             gainers,
-            losers
+            losers,
+            MarketMoversResponse.Breadth.from(candidates, NIFTY_100_SYMBOLS.size())
         );
         moversCache.store(response);
         LOGGER.info(
@@ -209,7 +210,8 @@ public class MarketMoverService {
                 .toList(),
             snapshot.losers().stream()
                 .map(mover -> withStatus(mover, currentStatus))
-                .toList()
+                .toList(),
+            snapshot.breadth()
         );
     }
 
@@ -226,7 +228,7 @@ public class MarketMoverService {
             mover.change(),
             mover.changePercent(),
             mover.volume(),
-            status,
+            mover.dataStatus() == MarketDataStatus.STALE || mover.dataStatus() == MarketDataStatus.UNAVAILABLE ? mover.dataStatus() : status,
             mover.priceTimestamp()
         );
     }
@@ -267,7 +269,7 @@ public class MarketMoverService {
     ) {
         if (instrument == null
             || quote.simulated()
-            || quote.lastPrice() == null
+            || quote.lastPrice() == null || quote.lastPrice().signum() <= 0
             || quote.previousClose() == null
             || quote.previousClose().signum() <= 0) {
             return null;
